@@ -90,6 +90,10 @@ public final class ElectroSatActivity extends Activity {
             loadFavorites();
             renderFavorites();
             refreshStatusIcons();
+            long pendingUpdate = prefs.getLong(UpdateInstallReceiver.KEY_PENDING_INSTALL_ID, -1L);
+            if (pendingUpdate >= 0 && getPackageManager().canRequestPackageInstalls()) {
+                UpdateInstallReceiver.launchInstaller(this, pendingUpdate);
+            }
         }
     }
 
@@ -135,7 +139,7 @@ public final class ElectroSatActivity extends Activity {
         for (String category : new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER}) {
             Intent query = new Intent(Intent.ACTION_MAIN);
             query.addCategory(category);
-            List<ResolveInfo> found = pm.queryIntentActivities(query, PackageManager.MATCH_DEFAULT_ONLY);
+            List<ResolveInfo> found = pm.queryIntentActivities(query, 0);
             for (ResolveInfo info : found) {
                 String packageName = info.activityInfo.packageName;
                 if (packageName.equals(getPackageName()) || !seen.add(packageName)) continue;
@@ -415,17 +419,14 @@ public final class ElectroSatActivity extends Activity {
         FrameLayout.LayoutParams artworkFrameParams = new FrameLayout.LayoutParams(-1, -1);
         artworkFrameParams.setMargins(dp(3), dp(3), dp(3), dp(3));
         surface.addView(artworkFrame, artworkFrameParams);
-        View focusOutline = new View(this);
-        focusOutline.setBackground(favoriteFocusOutlineDrawable(false));
-        surface.addView(focusOutline, new FrameLayout.LayoutParams(-1, -1));
+        View focusOutline = addAppFocusOutline(surface, 17);
         surface.setOnFocusChangeListener((v, focus) -> {
-            focusOutline.setBackground(favoriteFocusOutlineDrawable(focus));
+            updateAppFocus(v, focusOutline, 17, focus);
             if (hasBanner) {
                 View shade = artworkFrame.getChildAt(1);
                 if (shade != null) shade.setAlpha(focus ? 0f : 1f);
             }
             name.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-            v.animate().scaleX(focus ? 1.025f : 1f).scaleY(focus ? 1.025f : 1f).setDuration(180).start();
         });
         surface.setContentDescription(app.name);
         surface.setOnClickListener(v -> launch(app));
@@ -442,8 +443,7 @@ public final class ElectroSatActivity extends Activity {
         FrameLayout add = new FrameLayout(this);
         add.setFocusable(true);
         add.setClickable(true);
-        add.setBackground(favoriteTileDrawable(false));
-        add.setOnFocusChangeListener((v, focus) -> { v.setBackground(favoriteTileDrawable(focus)); v.animate().scaleX(focus ? 1.06f : 1f).scaleY(focus ? 1.06f : 1f).setDuration(180).start(); });
+        add.setBackground(favoriteTileSurfaceDrawable());
         LinearLayout inner = new LinearLayout(this);
         inner.setGravity(Gravity.CENTER);
         inner.setOrientation(LinearLayout.HORIZONTAL);
@@ -458,6 +458,8 @@ public final class ElectroSatActivity extends Activity {
         inner.addView(addLabel);
         inner.addView(plus, plusParams);
         add.addView(inner, new FrameLayout.LayoutParams(-1, height));
+        View outline = addAppFocusOutline(add, 17);
+        add.setOnFocusChangeListener((v, focus) -> updateAppFocus(v, outline, 17, focus));
         add.setContentDescription("Add favorite app");
         add.setOnClickListener(v -> chooseFavoriteApp());
         return add;
@@ -498,7 +500,8 @@ public final class ElectroSatActivity extends Activity {
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
                             "Electro-Sat-Launcher-update-" + System.currentTimeMillis() + ".apk");
-            manager.enqueue(request);
+            long downloadId = manager.enqueue(request);
+            prefs.edit().putLong(UpdateInstallReceiver.KEY_DOWNLOAD_ID, downloadId).apply();
             toast("Update download started");
         } catch (RuntimeException e) { toast("Could not start the update download"); }
     }
@@ -561,22 +564,26 @@ public final class ElectroSatActivity extends Activity {
             row.setOrientation(LinearLayout.HORIZONTAL);
             for (int j = i; j < Math.min(i + 2, matches.size()); j++) {
                 App app = matches.get(j);
-                LinearLayout cell = new LinearLayout(this);
-                cell.setGravity(Gravity.CENTER_VERTICAL);
-                cell.setPadding(dp(12), dp(8), dp(12), dp(8));
-                cell.setBackground(tileDrawable(false));
+                FrameLayout cell = new FrameLayout(this);
                 cell.setFocusable(true);
-                cell.setOnFocusChangeListener((v, focus) -> v.setBackground(tileDrawable(focus)));
+                cell.setClickable(true);
+                LinearLayout content = new LinearLayout(this);
+                content.setGravity(Gravity.CENTER_VERTICAL);
+                content.setPadding(dp(12), dp(8), dp(12), dp(8));
+                content.setBackground(appCardSurfaceDrawable());
                 ImageView icon = new ImageView(this);
                 icon.setImageDrawable(app.icon);
                 icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                cell.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
+                content.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
                 TextView label = text(app.name, 15, WHITE, Typeface.BOLD);
                 label.setSingleLine(true);
                 label.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -2, 1f);
                 labelParams.leftMargin = dp(10);
-                cell.addView(label, labelParams);
+                content.addView(label, labelParams);
+                cell.addView(content, new FrameLayout.LayoutParams(-1, -1));
+                View outline = addAppFocusOutline(cell, 14);
+                cell.setOnFocusChangeListener((v, focus) -> updateAppFocus(v, outline, 14, focus));
                 cell.setContentDescription(app.name);
                 cell.setOnClickListener(v -> { if (activeDialog != null) activeDialog.dismiss(); tap.run(app); });
                 if (hold != null) cell.setOnLongClickListener(v -> { if (activeDialog != null) activeDialog.dismiss(); hold.run(app); return true; });
@@ -584,6 +591,8 @@ public final class ElectroSatActivity extends Activity {
                 cellParams.setMargins(dp(4), dp(4), dp(4), dp(4));
                 row.addView(cell, cellParams);
             }
+            row.setClipChildren(false);
+            row.setClipToPadding(false);
             grid.addView(row, new LinearLayout.LayoutParams(-1, dp(72)));
         }
         if (matches.isEmpty()) {
@@ -826,11 +835,31 @@ public final class ElectroSatActivity extends Activity {
         return d;
     }
 
-    private GradientDrawable favoriteFocusOutlineDrawable(boolean focused) {
+    private View addAppFocusOutline(FrameLayout card, int radiusDp) {
+        View outline = new View(this);
+        outline.setBackground(appFocusOutlineDrawable(radiusDp, false));
+        card.addView(outline, new FrameLayout.LayoutParams(-1, -1));
+        return outline;
+    }
+
+    private void updateAppFocus(View card, View outline, int radiusDp, boolean focused) {
+        outline.setBackground(appFocusOutlineDrawable(radiusDp, focused));
+        card.setElevation(focused ? dp(8) : 0f);
+        card.animate().scaleX(focused ? 1.02f : 1f).scaleY(focused ? 1.02f : 1f).setDuration(140).start();
+    }
+
+    private GradientDrawable appFocusOutlineDrawable(int radiusDp, boolean focused) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(Color.TRANSPARENT);
-        d.setCornerRadius(dp(17));
+        d.setCornerRadius(dp(radiusDp));
         d.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFC45A : 0x667E7669);
+        return d;
+    }
+
+    private GradientDrawable appCardSurfaceDrawable() {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF292A2D, 0xFF191A1D});
+        d.setCornerRadius(dp(14));
         return d;
     }
 
