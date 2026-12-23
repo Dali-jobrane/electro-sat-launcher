@@ -387,12 +387,18 @@ public final class ElectroSatActivity extends Activity {
         surface.setFocusable(true);
         surface.setClickable(true);
         surface.setBackground(favoriteTileDrawable(false));
-        surface.setClipToOutline(true);
+        surface.setPadding(dp(2), dp(2), dp(2), dp(2));
         surface.setOnFocusChangeListener((v, focus) -> {
             v.setBackground(favoriteTileDrawable(focus));
             name.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-            v.animate().scaleX(focus ? 1.045f : 1f).scaleY(focus ? 1.045f : 1f).setDuration(180).start();
+            v.animate().scaleX(focus ? 1.025f : 1f).scaleY(focus ? 1.025f : 1f).setDuration(180).start();
         });
+        FrameLayout artworkFrame = new FrameLayout(this);
+        GradientDrawable artworkShape = new GradientDrawable();
+        artworkShape.setColor(0xFF17181B);
+        artworkShape.setCornerRadius(dp(15));
+        artworkFrame.setBackground(artworkShape);
+        artworkFrame.setClipToOutline(true);
         ImageView artwork = new ImageView(this);
         boolean hasBanner = app.banner != null;
         artwork.setImageDrawable(hasBanner ? app.banner : app.icon);
@@ -401,21 +407,22 @@ public final class ElectroSatActivity extends Activity {
                 ? new FrameLayout.LayoutParams(-1, -1)
                 : new FrameLayout.LayoutParams(Math.min(dp(76), Math.max(dp(54), Math.round(tileHeight * .76f))),
                         Math.min(dp(76), Math.max(dp(54), Math.round(tileHeight * .76f))), Gravity.CENTER);
-        surface.addView(artwork, artworkParams);
+        artworkFrame.addView(artwork, artworkParams);
         if (hasBanner) {
             View shade = new View(this);
             GradientDrawable tint = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[]{0x11000000, 0x22000000, 0x33000000});
-            tint.setCornerRadius(dp(17));
+            tint.setCornerRadius(dp(15));
             shade.setBackground(tint);
-            surface.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+            artworkFrame.addView(shade, new FrameLayout.LayoutParams(-1, -1));
             surface.setOnFocusChangeListener((v, focus) -> {
                 v.setBackground(favoriteTileDrawable(focus));
                 shade.setAlpha(focus ? 0f : 1f);
                 name.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-                v.animate().scaleX(focus ? 1.045f : 1f).scaleY(focus ? 1.045f : 1f).setDuration(180).start();
+                v.animate().scaleX(focus ? 1.025f : 1f).scaleY(focus ? 1.025f : 1f).setDuration(180).start();
             });
         }
+        surface.addView(artworkFrame, new FrameLayout.LayoutParams(-1, -1));
         surface.setContentDescription(app.name);
         surface.setOnClickListener(v -> launch(app));
         surface.setOnLongClickListener(v -> {
