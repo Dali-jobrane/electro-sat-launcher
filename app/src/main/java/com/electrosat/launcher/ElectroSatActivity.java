@@ -64,6 +64,7 @@ public final class ElectroSatActivity extends Activity {
     private static final String PREF_UPDATE_DOWNLOAD_ID = "update_download_id";
     private static final int REQUEST_INSTALL_UPDATE = 603;
     private static final String DEFAULT_UPDATE_REPO = "Dali-jobrane/electro-sat-launcher";
+    private static final String SUPPORT_WHATSAPP_NUMBER = "+216 21 073 516";
 
     private final List<App> installed = new ArrayList<>();
     private final List<String> favorites = new ArrayList<>();
@@ -78,6 +79,7 @@ public final class ElectroSatActivity extends Activity {
     private long installingDownloadId = -1L;
     private final Handler updateHandler = new Handler(Looper.getMainLooper());
     private final Runnable updatePoll = () -> refreshUpdateNotice(true);
+    private final Runnable dismissUpdateNotice = this::hideUpdateNotice;
     private String tvPackage;
     private AlertDialog activeDialog;
     private boolean networkCallbackRegistered;
@@ -229,6 +231,22 @@ public final class ElectroSatActivity extends Activity {
         favoriteRow.setGravity(Gravity.TOP | Gravity.START);
         favoriteScroll.addView(favoriteRow, new ScrollView.LayoutParams(-2, -1));
         root.addView(favoriteScroll, new LinearLayout.LayoutParams(-1, dp(140)));
+        TextView supportButton = text("◉  SUPPORT  ·  CONTACT SELLER", 13, 0xFFE8C27F, Typeface.BOLD);
+        supportButton.setGravity(Gravity.CENTER);
+        supportButton.setPadding(dp(18), 0, dp(18), 0);
+        supportButton.setBackground(tileDrawable(false));
+        supportButton.setFocusable(true);
+        supportButton.setClickable(true);
+        supportButton.setOnFocusChangeListener((view, focused) -> {
+            view.setBackground(tileDrawable(focused));
+            view.animate().scaleX(focused ? 1.04f : 1f).scaleY(focused ? 1.04f : 1f).setDuration(140).start();
+        });
+        supportButton.setOnClickListener(view -> showSupportContact());
+        supportButton.setContentDescription("Support and contact the seller on WhatsApp");
+        LinearLayout.LayoutParams supportParams = new LinearLayout.LayoutParams(-2, dp(42));
+        supportParams.gravity = Gravity.RIGHT;
+        supportParams.topMargin = dp(10);
+        root.addView(supportButton, supportParams);
         renderFavorites();
         FrameLayout screen = new FrameLayout(this);
         screen.addView(new GlowBackground(), new FrameLayout.LayoutParams(-1, -1));
@@ -583,6 +601,8 @@ public final class ElectroSatActivity extends Activity {
                 } else if (compareVersions(currentVersion, result) >= 0) {
                     updateNoticeMessage.setText("Version " + currentVersion + " · App is up to date");
                     updateActionButton.setVisibility(View.GONE);
+                    updateHandler.removeCallbacks(dismissUpdateNotice);
+                    updateHandler.postDelayed(dismissUpdateNotice, 5000L);
                 } else {
                     updateNoticeMessage.setText("Version " + result + " available · Starting download…");
                     downloadLatestUpdate(repo);
@@ -630,6 +650,7 @@ public final class ElectroSatActivity extends Activity {
 
     private void showUpdateNotice() {
         if (homeScreen == null) return;
+        updateHandler.removeCallbacks(dismissUpdateNotice);
         if (updateNotice != null && updateNotice.getParent() == homeScreen) return;
 
         LinearLayout card = new LinearLayout(this);
@@ -707,6 +728,7 @@ public final class ElectroSatActivity extends Activity {
     }
 
     private void hideUpdateNotice() {
+        updateHandler.removeCallbacks(dismissUpdateNotice);
         updateHandler.removeCallbacks(updatePoll);
         if (updateNotice != null && updateNotice.getParent() instanceof FrameLayout) {
             ((FrameLayout) updateNotice.getParent()).removeView(updateNotice);
@@ -814,6 +836,20 @@ public final class ElectroSatActivity extends Activity {
             toast("Favorite app notices " + (enabled ? "on" : "off"));
         });
         showPanel(panel, dp(560), dp(210));
+    }
+
+    private void showSupportContact() {
+        LinearLayout panel = dialogPanel();
+        panel.addView(dialogHeading("CONTACT SELLER", "Electro-Sat customer support"));
+        String displayNumber = SUPPORT_WHATSAPP_NUMBER;
+        addActionRow(panel, "WhatsApp", displayNumber, () -> {
+            String digits = SUPPORT_WHATSAPP_NUMBER.replaceAll("[^0-9]", "");
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits));
+                startActivity(intent);
+            } catch (RuntimeException e) { toast("WhatsApp is unavailable on this device"); }
+        });
+        showPanel(panel, dp(560), dp(220));
     }
 
     private void showAllApps() {

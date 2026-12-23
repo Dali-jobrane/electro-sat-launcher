@@ -6,7 +6,7 @@ Build with `gradlew.bat assembleRelease`. The APK is written to `app/build/outpu
 
 ## Updates
 
-Publish each APK to a GitHub Release in `Dali-jobrane/electro-sat-launcher` using the exact asset name `Electro-Sat-Launcher.apk`. From the launcher, open **Launcher Settings → System update** to check the installed version against the latest GitHub release. When it is current, a compact on-screen notice shows the version and says the app is up to date. When a newer version exists, the notice shows download progress and then an **Install** button. On the first update, Android may ask the user to allow installs from Electro-Sat Launcher; return to the launcher and select **Install** again.
+Publish each APK to a GitHub Release in `Dali-jobrane/electro-sat-launcher` using the exact asset name `Electro-Sat-Launcher.apk`. From the launcher, open **Launcher Settings → System update** to check the installed version against the latest GitHub release. When it is current, a compact on-screen notice shows the version and says the app is up to date, then disappears after five seconds. When a newer version exists, the notice shows download progress and then an **Install** button. On the first update, Android may ask the user to allow installs from Electro-Sat Launcher; return to the launcher and select **Install** again. The home screen also includes a seller support page with a WhatsApp contact action for +216 21 073 516.
 
 The app drawer queries both Android TV and standard launcher activities. `QUERY_ALL_PACKAGES` is required so Android's package-visibility filtering does not hide installed launchable apps.
 
