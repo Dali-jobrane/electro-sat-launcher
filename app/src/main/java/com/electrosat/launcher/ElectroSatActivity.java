@@ -364,9 +364,11 @@ public final class ElectroSatActivity extends Activity {
                 favoriteRow.addView(favoriteCard(app, cell), cardParams);
             }
         }
-        FrameLayout add = addCard(cell, tileHeight);
-        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(cell, tileHeight);
-        favoriteRow.addView(add, addParams);
+        if (favorites.size() < MAX_FAVORITES) {
+            FrameLayout add = addCard(cell, tileHeight);
+            LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(cell, tileHeight);
+            favoriteRow.addView(add, addParams);
+        }
     }
 
     private int favoriteTileHeight(int width) { return Math.min(dp(100), Math.max(dp(66), Math.round(width * .58f))); }
@@ -386,13 +388,7 @@ public final class ElectroSatActivity extends Activity {
         FrameLayout surface = new FrameLayout(this);
         surface.setFocusable(true);
         surface.setClickable(true);
-        surface.setBackground(favoriteTileDrawable(false));
-        surface.setPadding(dp(2), dp(2), dp(2), dp(2));
-        surface.setOnFocusChangeListener((v, focus) -> {
-            v.setBackground(favoriteTileDrawable(focus));
-            name.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-            v.animate().scaleX(focus ? 1.025f : 1f).scaleY(focus ? 1.025f : 1f).setDuration(180).start();
-        });
+        surface.setBackground(favoriteTileSurfaceDrawable());
         FrameLayout artworkFrame = new FrameLayout(this);
         GradientDrawable artworkShape = new GradientDrawable();
         artworkShape.setColor(0xFF17181B);
@@ -415,14 +411,22 @@ public final class ElectroSatActivity extends Activity {
             tint.setCornerRadius(dp(15));
             shade.setBackground(tint);
             artworkFrame.addView(shade, new FrameLayout.LayoutParams(-1, -1));
-            surface.setOnFocusChangeListener((v, focus) -> {
-                v.setBackground(favoriteTileDrawable(focus));
-                shade.setAlpha(focus ? 0f : 1f);
-                name.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-                v.animate().scaleX(focus ? 1.025f : 1f).scaleY(focus ? 1.025f : 1f).setDuration(180).start();
-            });
         }
-        surface.addView(artworkFrame, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams artworkFrameParams = new FrameLayout.LayoutParams(-1, -1);
+        artworkFrameParams.setMargins(dp(3), dp(3), dp(3), dp(3));
+        surface.addView(artworkFrame, artworkFrameParams);
+        View focusOutline = new View(this);
+        focusOutline.setBackground(favoriteFocusOutlineDrawable(false));
+        surface.addView(focusOutline, new FrameLayout.LayoutParams(-1, -1));
+        surface.setOnFocusChangeListener((v, focus) -> {
+            focusOutline.setBackground(favoriteFocusOutlineDrawable(focus));
+            if (hasBanner) {
+                View shade = artworkFrame.getChildAt(1);
+                if (shade != null) shade.setAlpha(focus ? 0f : 1f);
+            }
+            name.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
+            v.animate().scaleX(focus ? 1.025f : 1f).scaleY(focus ? 1.025f : 1f).setDuration(180).start();
+        });
         surface.setContentDescription(app.name);
         surface.setOnClickListener(v -> launch(app));
         surface.setOnLongClickListener(v -> {
@@ -810,6 +814,21 @@ public final class ElectroSatActivity extends Activity {
     private GradientDrawable favoriteTileDrawable(boolean focused) {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 focused ? new int[]{0xE13A3021, 0xE11B1A17, 0xE118191D} : new int[]{0xD923252A, 0xD7191A1F, 0xE1121317});
+        d.setCornerRadius(dp(17));
+        d.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFC45A : 0x667E7669);
+        return d;
+    }
+
+    private GradientDrawable favoriteTileSurfaceDrawable() {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF292A2D, 0xFF191A1D});
+        d.setCornerRadius(dp(17));
+        return d;
+    }
+
+    private GradientDrawable favoriteFocusOutlineDrawable(boolean focused) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(Color.TRANSPARENT);
         d.setCornerRadius(dp(17));
         d.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFC45A : 0x667E7669);
         return d;
