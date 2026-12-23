@@ -42,6 +42,12 @@ import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -510,7 +516,7 @@ public final class ElectroSatActivity extends Activity {
         LinearLayout panel = dialogPanel();
         panel.addView(dialogHeading("SETTINGS", "Personalize Electro-Sat"));
         addActionRow(panel, "TV app", find(tvPackage) == null ? "Choose the app opened by the TV tile" : "Change the app opened by the TV tile", this::showTvPicker);
-        addActionRow(panel, "System update", "Download and install the newest launcher APK", () -> downloadLatestUpdate(DEFAULT_UPDATE_REPO));
+        addActionRow(panel, "System update", "Check the installed version and download updates", () -> checkLatestUpdate(DEFAULT_UPDATE_REPO));
         addActionRow(panel, "Notifications", "Small notices for favorite app changes", this::showNotifications);
         addActionRow(panel, "Favorite apps", favorites.size() + " of " + MAX_FAVORITES + " visible slots in use", this::showAllApps);
         showPanel(panel, dp(650), dp(520));
@@ -533,6 +539,83 @@ public final class ElectroSatActivity extends Activity {
             showUpdateNotice();
             refreshUpdateNotice(true);
         } catch (RuntimeException e) { toast("Could not start the update download"); }
+    }
+
+    private void checkLatestUpdate(String repo) {
+        showUpdateNotice();
+        if (updateNoticeMessage == null) return;
+        updateNoticeMessage.setText("Checking for updates…");
+        updateProgress.setIndeterminate(true);
+        updateProgress.setVisibility(View.VISIBLE);
+        updateActionButton.setVisibility(View.GONE);
+        Thread check = new Thread(() -> {
+            HttpURLConnection connection = null;
+            String latestVersion = null;
+            try {
+                URL url = new URL("https://api.github.com/repos/" + repo + "/releases/latest");
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(10000);
+                connection.setRequestProperty("Accept", "application/vnd.github+json");
+                connection.setRequestProperty("User-Agent", "Electro-Sat-Launcher");
+                if (connection.getResponseCode() == HttpURLConnection.HTTP_OK) {
+                    StringBuilder body = new StringBuilder();
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) body.append(line);
+                    }
+                    latestVersion = new JSONObject(body.toString()).optString("tag_name", "").replaceFirst("^[vV]", "");
+                }
+            } catch (Exception ignored) {
+                latestVersion = null;
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            final String result = latestVersion;
+            runOnUiThread(() -> {
+                if (updateNoticeMessage == null) return;
+                String currentVersion = getInstalledVersionName();
+                updateProgress.setVisibility(View.GONE);
+                if (result == null || result.trim().isEmpty()) {
+                    updateNoticeMessage.setText("Couldn't check for updates. Try again.");
+                    updateActionButton.setText("RETRY");
+                    updateActionButton.setVisibility(View.VISIBLE);
+                } else if (compareVersions(currentVersion, result) >= 0) {
+                    updateNoticeMessage.setText("Version " + currentVersion + " · App is up to date");
+                    updateActionButton.setVisibility(View.GONE);
+                } else {
+                    updateNoticeMessage.setText("Version " + result + " available · Starting download…");
+                    downloadLatestUpdate(repo);
+                }
+            });
+        }, "electrosat-update-check");
+        check.start();
+    }
+
+    private String getInstalledVersionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "unknown";
+        }
+    }
+
+    private int compareVersions(String first, String second) {
+        String[] a = first.replaceFirst("^[vV]", "").split("[.-]");
+        String[] b = second.replaceFirst("^[vV]", "").split("[.-]");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            long left = i < a.length ? leadingNumber(a[i]) : 0;
+            long right = i < b.length ? leadingNumber(b[i]) : 0;
+            if (left != right) return Long.compare(left, right);
+        }
+        return 0;
+    }
+
+    private long leadingNumber(String part) {
+        int end = 0;
+        while (end < part.length() && Character.isDigit(part.charAt(end))) end++;
+        try { return end == 0 ? 0 : Long.parseLong(part.substring(0, end)); }
+        catch (NumberFormatException e) { return 0; }
     }
 
     private void restoreUpdateNotice() {
@@ -601,7 +684,7 @@ public final class ElectroSatActivity extends Activity {
         updateActionButton.setOnClickListener(view -> {
             if (updateActionButton.getText().toString().equals("RETRY")) {
                 prefs.edit().remove(PREF_UPDATE_DOWNLOAD_ID).apply();
-                downloadLatestUpdate(DEFAULT_UPDATE_REPO);
+                checkLatestUpdate(DEFAULT_UPDATE_REPO);
             } else {
                 installDownloadedUpdate();
             }
