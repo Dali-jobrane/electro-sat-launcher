@@ -1,0 +1,5 @@
+Electro-Sat is a modified Android TV launcher based on the Android TV launcher project at https://github.com/aradhyas8/Plume_Launcher.
+Copyright (C) 2026 aradhyas8. The upstream launcher is licensed under GNU GPL version 3; see LICENSE.
+Electro-Sat branding and the new home screen are modifications. The APK is distributable under GPL-3.0 terms with corresponding source.
+
+The launcher and icon assets include work based on Plume Launcher (https://github.com/aradhyas8/Plume_Launcher), licensed under GPL-3.0. The Material Symbols-derived icon artwork is credited to Google under Apache-2.0; see the upstream CREDITS.md for attribution details.

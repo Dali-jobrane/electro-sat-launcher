@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material Design USB symbol, Apache License 2.0. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M17,1l-4,4h3v5h-4V3h-2v7H6V5h3L5,1 1,5h3v7h6v7h2v-7h6V5h3zM11,21a1,1 0,1 0,2 0a1,1 0,1 0,-2 0z" />
+</vector>
