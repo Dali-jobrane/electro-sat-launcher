@@ -3,6 +3,7 @@ package com.electrosat.launcher;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.database.Cursor;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -24,6 +25,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Build;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.storage.StorageManager;
 import android.provider.Settings;
 import android.util.TypedValue;
@@ -33,6 +36,7 @@ import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
@@ -51,6 +55,8 @@ public final class ElectroSatActivity extends Activity {
     private static final int WHITE = Color.WHITE;
     private static final int MUTED = Color.rgb(153, 153, 153);
     private static final int MAX_FAVORITES = 5;
+    private static final String PREF_UPDATE_DOWNLOAD_ID = "update_download_id";
+    private static final int REQUEST_INSTALL_UPDATE = 603;
     private static final String DEFAULT_UPDATE_REPO = "Dali-jobrane/electro-sat-launcher";
 
     private final List<App> installed = new ArrayList<>();
@@ -58,6 +64,14 @@ public final class ElectroSatActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout favoriteRow;
     private LinearLayout statusIcons;
+    private FrameLayout homeScreen;
+    private LinearLayout updateNotice;
+    private TextView updateNoticeMessage;
+    private ProgressBar updateProgress;
+    private TextView updateActionButton;
+    private long installingDownloadId = -1L;
+    private final Handler updateHandler = new Handler(Looper.getMainLooper());
+    private final Runnable updatePoll = () -> refreshUpdateNotice(true);
     private String tvPackage;
     private AlertDialog activeDialog;
     private boolean networkCallbackRegistered;
@@ -90,11 +104,23 @@ public final class ElectroSatActivity extends Activity {
             loadFavorites();
             renderFavorites();
             refreshStatusIcons();
-            long pendingUpdate = prefs.getLong(UpdateInstallReceiver.KEY_PENDING_INSTALL_ID, -1L);
-            if (pendingUpdate >= 0 && getPackageManager().canRequestPackageInstalls()) {
-                UpdateInstallReceiver.launchInstaller(this, pendingUpdate);
-            }
+            restoreUpdateNotice();
         }
+    }
+
+    @Override protected void onPause() {
+        updateHandler.removeCallbacks(updatePoll);
+        super.onPause();
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_INSTALL_UPDATE || installingDownloadId < 0) return;
+        if (resultCode != RESULT_OK) {
+            prefs.edit().putLong(PREF_UPDATE_DOWNLOAD_ID, installingDownloadId).apply();
+        }
+        installingDownloadId = -1L;
+        restoreUpdateNotice();
     }
 
     @Override protected void onStart() {
@@ -172,6 +198,7 @@ public final class ElectroSatActivity extends Activity {
     private void saveFavorites() { prefs.edit().putString("favorites", String.join("\n", favorites)).apply(); }
 
     private View buildHome() {
+        if (updateNotice != null) hideUpdateNotice();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(58), dp(24), dp(58), dp(28));
@@ -200,6 +227,7 @@ public final class ElectroSatActivity extends Activity {
         FrameLayout screen = new FrameLayout(this);
         screen.addView(new GlowBackground(), new FrameLayout.LayoutParams(-1, -1));
         screen.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        homeScreen = screen;
         return screen;
     }
 
@@ -482,7 +510,7 @@ public final class ElectroSatActivity extends Activity {
         LinearLayout panel = dialogPanel();
         panel.addView(dialogHeading("SETTINGS", "Personalize Electro-Sat"));
         addActionRow(panel, "TV app", find(tvPackage) == null ? "Choose the app opened by the TV tile" : "Change the app opened by the TV tile", this::showTvPicker);
-        addActionRow(panel, "System update", "Download the newest launcher APK", () -> downloadLatestUpdate(DEFAULT_UPDATE_REPO));
+        addActionRow(panel, "System update", "Download and install the newest launcher APK", () -> downloadLatestUpdate(DEFAULT_UPDATE_REPO));
         addActionRow(panel, "Notifications", "Small notices for favorite app changes", this::showNotifications);
         addActionRow(panel, "Favorite apps", favorites.size() + " of " + MAX_FAVORITES + " visible slots in use", this::showAllApps);
         showPanel(panel, dp(650), dp(520));
@@ -501,9 +529,197 @@ public final class ElectroSatActivity extends Activity {
                     .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
                             "Electro-Sat-Launcher-update-" + System.currentTimeMillis() + ".apk");
             long downloadId = manager.enqueue(request);
-            prefs.edit().putLong(UpdateInstallReceiver.KEY_DOWNLOAD_ID, downloadId).apply();
-            toast("Update download started");
+            prefs.edit().putLong(PREF_UPDATE_DOWNLOAD_ID, downloadId).apply();
+            showUpdateNotice();
+            refreshUpdateNotice(true);
         } catch (RuntimeException e) { toast("Could not start the update download"); }
+    }
+
+    private void restoreUpdateNotice() {
+        long downloadId = prefs.getLong(PREF_UPDATE_DOWNLOAD_ID, -1L);
+        if (downloadId < 0) {
+            hideUpdateNotice();
+            return;
+        }
+        showUpdateNotice();
+        refreshUpdateNotice(true);
+    }
+
+    private void showUpdateNotice() {
+        if (homeScreen == null) return;
+        if (updateNotice != null && updateNotice.getParent() == homeScreen) return;
+
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(16), dp(10), dp(12), dp(10));
+        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xF52A2926, 0xF51A1B1E});
+        background.setCornerRadius(dp(18));
+        background.setStroke(dp(1), 0xCCB7894B);
+        card.setBackground(background);
+        card.setElevation(dp(12));
+
+        TextView badge = text("↓", 22, 0xFFFFC45A, Typeface.BOLD);
+        badge.setGravity(Gravity.CENTER);
+        GradientDrawable badgeBackground = new GradientDrawable();
+        badgeBackground.setColor(0xFF30271A);
+        badgeBackground.setCornerRadius(dp(12));
+        badge.setBackground(badgeBackground);
+        card.addView(badge, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text("System update", 14, WHITE, Typeface.BOLD);
+        updateNoticeMessage = text("Preparing download…", 12, MUTED, Typeface.NORMAL);
+        updateNoticeMessage.setSingleLine(true);
+        updateNoticeMessage.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        copy.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(-1, -2);
+        messageParams.topMargin = dp(2);
+        copy.addView(updateNoticeMessage, messageParams);
+        updateProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        updateProgress.setMax(100);
+        updateProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFFC45A));
+        updateProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF454448));
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-1, dp(5));
+        progressParams.topMargin = dp(5);
+        copy.addView(updateProgress, progressParams);
+        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        copyParams.leftMargin = dp(12);
+        copyParams.rightMargin = dp(12);
+        card.addView(copy, copyParams);
+
+        updateActionButton = text("INSTALL", 12, 0xFF181614, Typeface.BOLD);
+        updateActionButton.setGravity(Gravity.CENTER);
+        updateActionButton.setPadding(dp(13), 0, dp(13), 0);
+        updateActionButton.setBackground(updateActionDrawable(false));
+        updateActionButton.setFocusable(true);
+        updateActionButton.setClickable(true);
+        updateActionButton.setVisibility(View.GONE);
+        updateActionButton.setContentDescription("Install downloaded launcher update");
+        updateActionButton.setOnFocusChangeListener((view, focused) -> view.setBackground(updateActionDrawable(focused)));
+        updateActionButton.setOnClickListener(view -> {
+            if (updateActionButton.getText().toString().equals("RETRY")) {
+                prefs.edit().remove(PREF_UPDATE_DOWNLOAD_ID).apply();
+                downloadLatestUpdate(DEFAULT_UPDATE_REPO);
+            } else {
+                installDownloadedUpdate();
+            }
+        });
+        card.addView(updateActionButton, new LinearLayout.LayoutParams(dp(82), dp(40)));
+
+        updateNotice = card;
+        FrameLayout.LayoutParams noticeParams = new FrameLayout.LayoutParams(dp(440), dp(72), Gravity.TOP | Gravity.RIGHT);
+        noticeParams.topMargin = dp(96);
+        noticeParams.rightMargin = dp(40);
+        homeScreen.addView(card, noticeParams);
+    }
+
+    private GradientDrawable updateActionDrawable(boolean focused) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(focused ? 0xFFFFD278 : 0xFFE9B858);
+        drawable.setCornerRadius(dp(12));
+        drawable.setStroke(dp(focused ? 2 : 1), focused ? WHITE : 0x66FFE0A2);
+        return drawable;
+    }
+
+    private void hideUpdateNotice() {
+        updateHandler.removeCallbacks(updatePoll);
+        if (updateNotice != null && updateNotice.getParent() instanceof FrameLayout) {
+            ((FrameLayout) updateNotice.getParent()).removeView(updateNotice);
+        }
+        updateNotice = null;
+        updateNoticeMessage = null;
+        updateProgress = null;
+        updateActionButton = null;
+    }
+
+    private void refreshUpdateNotice(boolean pollAgain) {
+        if (prefs == null || updateNoticeMessage == null) return;
+        long downloadId = prefs.getLong(PREF_UPDATE_DOWNLOAD_ID, -1L);
+        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        if (downloadId < 0 || manager == null) { hideUpdateNotice(); return; }
+
+        boolean downloading = false;
+        try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(downloadId))) {
+            if (cursor == null || !cursor.moveToFirst()) {
+                updateNoticeMessage.setText("Download unavailable. Try again.");
+                updateProgress.setVisibility(View.GONE);
+                updateActionButton.setText("RETRY");
+                updateActionButton.setVisibility(View.VISIBLE);
+                return;
+            }
+            int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                updateNoticeMessage.setText("Download complete · ready to install");
+                updateProgress.setVisibility(View.GONE);
+                updateActionButton.setText("INSTALL");
+                updateActionButton.setVisibility(View.VISIBLE);
+                if (!updateActionButton.hasFocus()) updateActionButton.requestFocus();
+            } else if (status == DownloadManager.STATUS_FAILED) {
+                prefs.edit().remove(PREF_UPDATE_DOWNLOAD_ID).apply();
+                updateNoticeMessage.setText("Download failed. Try again.");
+                updateProgress.setVisibility(View.GONE);
+                updateActionButton.setText("RETRY");
+                updateActionButton.setVisibility(View.VISIBLE);
+            } else {
+                downloading = true;
+                long total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                long received = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                if (total > 0) {
+                    int percent = (int) Math.min(100, (received * 100L) / total);
+                    updateProgress.setIndeterminate(false);
+                    updateProgress.setProgress(percent);
+                    updateNoticeMessage.setText((status == DownloadManager.STATUS_PAUSED ? "Download paused" : "Downloading update") + " · " + percent + "%");
+                } else {
+                    updateProgress.setIndeterminate(true);
+                    updateNoticeMessage.setText(status == DownloadManager.STATUS_PAUSED ? "Waiting for network…" : "Preparing update download…");
+                }
+                updateProgress.setVisibility(View.VISIBLE);
+                updateActionButton.setVisibility(View.GONE);
+            }
+        } catch (RuntimeException e) {
+            updateNoticeMessage.setText("Could not read download status. Try again.");
+            updateProgress.setVisibility(View.GONE);
+            updateActionButton.setText("RETRY");
+            updateActionButton.setVisibility(View.VISIBLE);
+        }
+        updateHandler.removeCallbacks(updatePoll);
+        if (pollAgain && downloading) updateHandler.postDelayed(updatePoll, 650L);
+    }
+
+    private void installDownloadedUpdate() {
+        long downloadId = prefs.getLong(PREF_UPDATE_DOWNLOAD_ID, -1L);
+        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        Uri apk = manager == null || downloadId < 0 ? null : manager.getUriForDownloadedFile(downloadId);
+        if (apk == null) {
+            toast("The downloaded update is unavailable");
+            refreshUpdateNotice(false);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())));
+                toast("Allow installs from Electro-Sat Launcher, then press Install again");
+            } catch (RuntimeException e) { toast("Allow app installs in Android settings, then press Install again"); }
+            return;
+        }
+        Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+        install.setDataAndType(apk, "application/vnd.android.package-archive");
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        install.putExtra(Intent.EXTRA_RETURN_RESULT, true);
+        installingDownloadId = downloadId;
+        prefs.edit().remove(PREF_UPDATE_DOWNLOAD_ID).apply();
+        updateHandler.removeCallbacks(updatePoll);
+        try {
+            startActivityForResult(install, REQUEST_INSTALL_UPDATE);
+        } catch (RuntimeException e) {
+            prefs.edit().putLong(PREF_UPDATE_DOWNLOAD_ID, downloadId).apply();
+            installingDownloadId = -1L;
+            toast("Android could not open the installer");
+            restoreUpdateNotice();
+        }
     }
 
     private void showNotifications() {
