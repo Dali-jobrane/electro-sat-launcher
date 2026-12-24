@@ -209,7 +209,7 @@ public final class ElectroSatActivity extends Activity {
         if (updateNotice != null) hideUpdateNotice();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(58), dp(24), dp(58), dp(28));
+        root.setPadding(dp(58), dp(24), dp(58), dp(6));
         root.setBackgroundColor(Color.TRANSPARENT);
 
         root.addView(buildTopBar(), new LinearLayout.LayoutParams(-1, dp(72)));
@@ -252,7 +252,7 @@ public final class ElectroSatActivity extends Activity {
         clock.setGravity(Gravity.CENTER);
         clock.setTextColor(WHITE);
         clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 42);
-        clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        clock.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         bar.addView(clock, new FrameLayout.LayoutParams(dp(160), dp(64), Gravity.CENTER));
 
         LinearLayout right = new LinearLayout(this);
@@ -528,10 +528,9 @@ public final class ElectroSatActivity extends Activity {
         addActionRow(panel, "TV app", find(tvPackage) == null ? "Choose the app opened by the TV tile" : "Change the app opened by the TV tile", this::showTvPicker);
         addActionRow(panel, "System update", "Check the installed version and download updates", () -> checkLatestUpdate(DEFAULT_UPDATE_REPO));
         addActionRow(panel, "Set to default", "Choose Electro-Sat as the default home launcher", this::openDefaultHomeSettings);
-        addActionRow(panel, "Notifications", "Small notices for favorite app changes", this::showNotifications);
         addActionRow(panel, "Favorite apps", favorites.size() + " of " + MAX_FAVORITES + " visible slots in use", this::showAllApps);
         addActionRow(panel, "Contact seller", "WhatsApp · " + SUPPORT_WHATSAPP_NUMBER, this::showSupportContact);
-        showPanel(panel, dp(650), dp(610));
+        showPanel(panel, dp(650), dp(520));
     }
 
     private void downloadLatestUpdate(String repo) {
