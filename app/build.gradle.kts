@@ -8,8 +8,8 @@ android {
         applicationId = "com.electrosat.launcher"
         minSdk = 26
         targetSdk = 36
-        versionCode = 25
-        versionName = "1.0.9"
+        versionCode = 26
+        versionName = "1.1.0"
     }
 
     compileOptions {

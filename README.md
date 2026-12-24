@@ -11,3 +11,7 @@ Publish each APK to a GitHub Release in `Dali-jobrane/electro-sat-launcher` usin
 The app drawer queries both Android TV and standard launcher activities. `QUERY_ALL_PACKAGES` is required so Android's package-visibility filtering does not hide installed launchable apps.
 
 The application UI and package identity are Electro-Sat. This source project retains the GNU GPL v3 license notice required for the upstream Android TV launcher foundation.
+# Live announcements
+
+Edit `announcements.json` in the repository to change the bottom announcement bar. Set `enabled` to `true` to show it and `false` to hide it. `label` and `message` control the text. The launcher refreshes the file every minute while it is open. The GitHub file editor requires an account with write access to this repository.
+

@@ -76,10 +76,16 @@ public final class ElectroSatActivity extends Activity {
     private TextView updateNoticeMessage;
     private ProgressBar updateProgress;
     private TextView updateActionButton;
+    private LinearLayout announcementBar;
+    private TextView announcementLabel;
+    private TextView announcementText;
+    private boolean announcementsActive;
+    private int announcementRequest;
     private long installingDownloadId = -1L;
     private final Handler updateHandler = new Handler(Looper.getMainLooper());
     private final Runnable updatePoll = () -> refreshUpdateNotice(true);
     private final Runnable dismissUpdateNotice = this::hideUpdateNotice;
+    private final Runnable refreshAnnouncements = this::loadAnnouncements;
     private String tvPackage;
     private AlertDialog activeDialog;
     private boolean networkCallbackRegistered;
@@ -113,10 +119,15 @@ public final class ElectroSatActivity extends Activity {
             renderFavorites();
             refreshStatusIcons();
             restoreUpdateNotice();
+            announcementsActive = true;
+            loadAnnouncements();
         }
     }
 
     @Override protected void onPause() {
+        announcementsActive = false;
+        announcementRequest++;
+        updateHandler.removeCallbacks(refreshAnnouncements);
         updateHandler.removeCallbacks(updatePoll);
         super.onPause();
     }
@@ -235,8 +246,72 @@ public final class ElectroSatActivity extends Activity {
         FrameLayout screen = new FrameLayout(this);
         screen.addView(new GlowBackground(), new FrameLayout.LayoutParams(-1, -1));
         screen.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        announcementBar = new LinearLayout(this);
+        announcementBar.setGravity(Gravity.CENTER_VERTICAL);
+        announcementBar.setBackgroundColor(0xF21C1C1E);
+        announcementBar.setPadding(dp(18), 0, dp(18), 0);
+        announcementBar.setElevation(dp(8));
+        announcementBar.setFocusable(false);
+        announcementBar.setClickable(false);
+        announcementLabel = text("OFFERS", 11, 0xFFFFC45A, Typeface.BOLD);
+        announcementLabel.setGravity(Gravity.CENTER_VERTICAL);
+        announcementBar.addView(announcementLabel, new LinearLayout.LayoutParams(-2, -1));
+        announcementText = text("", 13, WHITE, Typeface.NORMAL);
+        announcementText.setSingleLine(true);
+        announcementText.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
+        announcementText.setMarqueeRepeatLimit(-1);
+        announcementText.setSelected(true);
+        LinearLayout.LayoutParams announcementTextParams = new LinearLayout.LayoutParams(0, -1, 1f);
+        announcementTextParams.leftMargin = dp(14);
+        announcementBar.addView(announcementText, announcementTextParams);
+        announcementBar.setVisibility(View.GONE);
+        screen.addView(announcementBar, new FrameLayout.LayoutParams(-1, dp(24), Gravity.BOTTOM));
         homeScreen = screen;
         return screen;
+    }
+
+    private void loadAnnouncements() {
+        if (!announcementsActive) return;
+        updateHandler.removeCallbacks(refreshAnnouncements);
+        final int request = ++announcementRequest;
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            boolean enabled = false;
+            String label = "OFFERS";
+            String message = "";
+            try {
+                URL url = new URL("https://raw.githubusercontent.com/" + DEFAULT_UPDATE_REPO + "/main/announcements.json?time=" + System.currentTimeMillis());
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(8000);
+                if (connection.getResponseCode() == HttpURLConnection.HTTP_OK) {
+                    StringBuilder body = new StringBuilder();
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) body.append(line);
+                    }
+                    JSONObject json = new JSONObject(body.toString());
+                    enabled = json.optBoolean("enabled", false);
+                    label = json.optString("label", "OFFERS").trim();
+                    message = json.optString("message", "").trim();
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            final boolean visible = enabled && !message.isEmpty();
+            final String title = label.isEmpty() ? "OFFERS" : label.substring(0, Math.min(16, label.length()));
+            final String content = message.substring(0, Math.min(500, message.length()));
+            runOnUiThread(() -> {
+                if (!announcementsActive || request != announcementRequest) return;
+                if (announcementBar != null) {
+                    announcementLabel.setText(title);
+                    announcementText.setText(content);
+                    announcementBar.setVisibility(visible ? View.VISIBLE : View.GONE);
+                }
+                updateHandler.postDelayed(refreshAnnouncements, 60000L);
+            });
+        }, "electrosat-announcements").start();
     }
 
     private View buildTopBar() {
