@@ -231,22 +231,6 @@ public final class ElectroSatActivity extends Activity {
         favoriteRow.setGravity(Gravity.TOP | Gravity.START);
         favoriteScroll.addView(favoriteRow, new ScrollView.LayoutParams(-2, -1));
         root.addView(favoriteScroll, new LinearLayout.LayoutParams(-1, dp(140)));
-        TextView supportButton = text("◉  SUPPORT", 12, 0xFFE8C27F, Typeface.BOLD);
-        supportButton.setGravity(Gravity.CENTER);
-        supportButton.setPadding(dp(14), 0, dp(14), 0);
-        supportButton.setBackground(tileDrawable(false));
-        supportButton.setFocusable(true);
-        supportButton.setClickable(true);
-        supportButton.setOnFocusChangeListener((view, focused) -> {
-            view.setBackground(tileDrawable(focused));
-            view.animate().scaleX(focused ? 1.03f : 1f).scaleY(focused ? 1.03f : 1f).setDuration(140).start();
-        });
-        supportButton.setOnClickListener(view -> showSupportContact());
-        supportButton.setContentDescription("Support and contact the seller");
-        LinearLayout.LayoutParams supportParams = new LinearLayout.LayoutParams(dp(132), dp(36));
-        supportParams.gravity = Gravity.RIGHT;
-        supportParams.topMargin = dp(10);
-        root.addView(supportButton, supportParams);
         renderFavorites();
         FrameLayout screen = new FrameLayout(this);
         screen.addView(new GlowBackground(), new FrameLayout.LayoutParams(-1, -1));
@@ -546,6 +530,7 @@ public final class ElectroSatActivity extends Activity {
         addActionRow(panel, "Set to default", "Choose Electro-Sat as the default home launcher", this::openDefaultHomeSettings);
         addActionRow(panel, "Notifications", "Small notices for favorite app changes", this::showNotifications);
         addActionRow(panel, "Favorite apps", favorites.size() + " of " + MAX_FAVORITES + " visible slots in use", this::showAllApps);
+        addActionRow(panel, "Contact seller", "WhatsApp · " + SUPPORT_WHATSAPP_NUMBER, this::showSupportContact);
         showPanel(panel, dp(650), dp(610));
     }
 
