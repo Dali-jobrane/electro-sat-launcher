@@ -231,19 +231,19 @@ public final class ElectroSatActivity extends Activity {
         favoriteRow.setGravity(Gravity.TOP | Gravity.START);
         favoriteScroll.addView(favoriteRow, new ScrollView.LayoutParams(-2, -1));
         root.addView(favoriteScroll, new LinearLayout.LayoutParams(-1, dp(140)));
-        TextView supportButton = text("◉  SUPPORT  ·  CONTACT SELLER", 13, 0xFFE8C27F, Typeface.BOLD);
+        TextView supportButton = text("◉  SUPPORT", 12, 0xFFE8C27F, Typeface.BOLD);
         supportButton.setGravity(Gravity.CENTER);
-        supportButton.setPadding(dp(18), 0, dp(18), 0);
+        supportButton.setPadding(dp(14), 0, dp(14), 0);
         supportButton.setBackground(tileDrawable(false));
         supportButton.setFocusable(true);
         supportButton.setClickable(true);
         supportButton.setOnFocusChangeListener((view, focused) -> {
             view.setBackground(tileDrawable(focused));
-            view.animate().scaleX(focused ? 1.04f : 1f).scaleY(focused ? 1.04f : 1f).setDuration(140).start();
+            view.animate().scaleX(focused ? 1.03f : 1f).scaleY(focused ? 1.03f : 1f).setDuration(140).start();
         });
         supportButton.setOnClickListener(view -> showSupportContact());
-        supportButton.setContentDescription("Support and contact the seller on WhatsApp");
-        LinearLayout.LayoutParams supportParams = new LinearLayout.LayoutParams(-2, dp(42));
+        supportButton.setContentDescription("Support and contact the seller");
+        LinearLayout.LayoutParams supportParams = new LinearLayout.LayoutParams(dp(132), dp(36));
         supportParams.gravity = Gravity.RIGHT;
         supportParams.topMargin = dp(10);
         root.addView(supportButton, supportParams);
@@ -354,6 +354,14 @@ public final class ElectroSatActivity extends Activity {
     private void openAndroidSettings() {
         try { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
         catch (Exception e) { toast("Android settings are unavailable"); }
+    }
+
+    private void openDefaultHomeSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+        } catch (RuntimeException e) {
+            toast("Home app settings are unavailable on this device");
+        }
     }
 
     private void addStatus(LinearLayout row, String kind, String label) {
@@ -535,9 +543,10 @@ public final class ElectroSatActivity extends Activity {
         panel.addView(dialogHeading("SETTINGS", "Personalize Electro-Sat"));
         addActionRow(panel, "TV app", find(tvPackage) == null ? "Choose the app opened by the TV tile" : "Change the app opened by the TV tile", this::showTvPicker);
         addActionRow(panel, "System update", "Check the installed version and download updates", () -> checkLatestUpdate(DEFAULT_UPDATE_REPO));
+        addActionRow(panel, "Set to default", "Choose Electro-Sat as the default home launcher", this::openDefaultHomeSettings);
         addActionRow(panel, "Notifications", "Small notices for favorite app changes", this::showNotifications);
         addActionRow(panel, "Favorite apps", favorites.size() + " of " + MAX_FAVORITES + " visible slots in use", this::showAllApps);
-        showPanel(panel, dp(650), dp(520));
+        showPanel(panel, dp(650), dp(610));
     }
 
     private void downloadLatestUpdate(String repo) {
@@ -841,14 +850,30 @@ public final class ElectroSatActivity extends Activity {
     private void showSupportContact() {
         LinearLayout panel = dialogPanel();
         panel.addView(dialogHeading("CONTACT SELLER", "Electro-Sat customer support"));
-        String displayNumber = SUPPORT_WHATSAPP_NUMBER;
-        addActionRow(panel, "WhatsApp", displayNumber, () -> {
-            String digits = SUPPORT_WHATSAPP_NUMBER.replaceAll("[^0-9]", "");
-            try {
-                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits));
-                startActivity(intent);
-            } catch (RuntimeException e) { toast("WhatsApp is unavailable on this device"); }
-        });
+        LinearLayout contact = new LinearLayout(this);
+        contact.setGravity(Gravity.CENTER_VERTICAL);
+        contact.setPadding(dp(18), dp(12), dp(18), dp(12));
+        contact.setBackground(tileDrawable(false));
+        TextView whatsappIcon = text("☎", 23, 0xFF62D68A, Typeface.BOLD);
+        whatsappIcon.setGravity(Gravity.CENTER);
+        GradientDrawable iconBackground = new GradientDrawable();
+        iconBackground.setColor(0xFF20352A);
+        iconBackground.setCornerRadius(dp(15));
+        whatsappIcon.setBackground(iconBackground);
+        contact.addView(whatsappIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.addView(text("WhatsApp", 16, WHITE, Typeface.BOLD));
+        TextView number = text(SUPPORT_WHATSAPP_NUMBER, 14, MUTED, Typeface.NORMAL);
+        LinearLayout.LayoutParams numberParams = new LinearLayout.LayoutParams(-1, -2);
+        numberParams.topMargin = dp(4);
+        details.addView(number, numberParams);
+        LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        detailsParams.leftMargin = dp(16);
+        contact.addView(details, detailsParams);
+        contact.setFocusable(false);
+        contact.setClickable(false);
+        panel.addView(contact, new LinearLayout.LayoutParams(-1, dp(76)));
         showPanel(panel, dp(560), dp(220));
     }
 
