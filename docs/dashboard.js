@@ -22,9 +22,7 @@ const docs = {ads: null, apps: null};   // each: {draft, saved, sha}
 
 /* ---------- helpers ---------- */
 function el(tag, props = {}, ...children) {
-  const {data, ...rest} = props;
-  const node = Object.assign(document.createElement(tag), rest);
-  if (data) Object.assign(node.dataset, data);
+  const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
 }
@@ -81,26 +79,22 @@ function readAds(raw) {
     active: Array.isArray(raw.items) ? !!raw.active : !!raw.enabled,
     size: SIZES[style.size] ? style.size : 'small',
     speed: SPEEDS[style.speed] ? style.speed : 'normal',
-    hold: Math.min(60, Math.max(4, parseInt(style.holdSeconds, 10) || 10)),
     items: source.slice(0, MAX_ITEMS).map(item => ({
       enabled: !!item.enabled, label: String(item.label || ''), message: String(item.message || ''),
-      color: COLORS[item.color] ? item.color : 'gold', start: item.start || '', end: item.end || ''
+      color: COLORS[item.color] ? item.color : 'gold'
     }))
   };
 }
 function writeAds(draft) {
-  const items = draft.items.map(item => {
-    const out = {enabled: item.enabled, label: item.label.trim() || 'OFFERS', message: item.message.replace(/\s+/g, ' ').trim(), color: item.color};
-    if (item.start) out.start = item.start;
-    if (item.end) out.end = item.end;
-    return out;
-  });
-  // The top three fields are all that launcher 1.1.0 reads. It has no schedule, so it gets an undated item.
-  const old = items.find(item => item.enabled && item.message && !item.start && !item.end);
+  const items = draft.items.map(item => ({
+    enabled: item.enabled, label: item.label.trim() || 'OFFERS', message: item.message.replace(/\s+/g, ' ').trim(), color: item.color
+  }));
+  // The top three fields are all that launcher 1.1.0 reads, so it shows the first message only.
+  const old = items.find(item => item.enabled && item.message);
   return {
     enabled: draft.active && !!old, label: old ? old.label : 'OFFERS', message: old ? old.message : '',
     version: 2, active: draft.active,
-    style: {size: draft.size, speed: draft.speed, holdSeconds: draft.hold}, items
+    style: {size: draft.size, speed: draft.speed}, items
   };
 }
 const APP_FIELDS = ['name', 'apkUrl', 'version', 'description', 'iconUrl'];
@@ -134,9 +128,8 @@ function problem(key) {
     const {items, active} = docs.ads.draft;
     for (const [i, item] of items.entries()) {
       if (item.enabled && !item.message.trim()) return `اكتب نص الإعلان ${i + 1} أو عطّله.`;
-      if (item.start && item.end && item.start >= item.end) return `نهاية الإعلان ${i + 1} يجب أن تكون بعد بدايته.`;
     }
-    if (active && !items.some(item => item.enabled)) return 'فعّل إعلانًا واحدًا على الأقل، أو أخفِ الشريط.';
+    if (active && !items.some(item => item.enabled)) return 'فعّل إعلانًا واحدًا على الأقل، أو أوقف الشريط.';
     return '';
   }
   const https = value => { try { return new URL(value).protocol === 'https:'; } catch (_) { return false; } };
@@ -181,28 +174,18 @@ function bind(input, target, key, after = () => {}) {
   input.addEventListener('input', () => { target[key] = input.value; after(); edited(); });
   return input;
 }
-function bindTime(target, key, after) {
-  const input = el('input', {type: 'datetime-local'});
-  const at = new Date(target[key]);
-  if (target[key] && !isNaN(at)) input.value = new Date(at - at.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  input.addEventListener('input', () => { target[key] = input.value ? new Date(input.value).toISOString().replace('.000', '') : ''; after(); edited(); });
-  return input;
-}
 function itemState(item) {
-  const now = Date.now();
   if (!item.enabled) return ['معطّل', ''];
   if (!item.message.trim()) return ['بلا نص', 'error'];
-  if (item.end && Date.parse(item.end) <= now) return ['انتهى', ''];
-  if (item.start && Date.parse(item.start) > now) return ['مجدول', ''];
-  return docs.ads.draft.active ? ['يظهر الآن', 'live'] : ['جاهز، والشريط مخفي', ''];
+  return docs.ads.draft.active ? ['يظهر الآن', 'live'] : ['جاهز، والشريط متوقف', ''];
 }
 function move(list, from, to, redraw) { list.splice(to, 0, list.splice(from, 1)[0]); redraw(); edited(); }
 function renderAds() {
   const draft = docs.ads.draft, list = $('ad-list');
-  $('active').checked = draft.active; $('size').value = draft.size; $('speed').value = draft.speed; $('hold').value = draft.hold;
+  $('active').checked = draft.active; $('size').value = draft.size; $('speed').value = draft.speed;
   $('add-ad').disabled = draft.items.length >= MAX_ITEMS;
   list.replaceChildren(...draft.items.map((item, i) => {
-    const chip = el('span', {className: 'chip', data: {ad: i}});
+    const chip = el('span', {className: 'chip'});
     const mark = () => { const [text, kind] = itemState(item); chip.textContent = text; chip.className = 'chip ' + kind; };
     const on = el('input', {type: 'checkbox', checked: item.enabled});
     on.addEventListener('change', () => { item.enabled = on.checked; mark(); edited(); });
@@ -219,9 +202,7 @@ function renderAds() {
       field('النص', message, count),
       el('div', {className: 'fields'},
         field('العنوان', bind(el('input', {maxLength: 16, dir: 'auto', placeholder: 'OFFERS'}), item, 'label')),
-        field('اللون', bind(color, item, 'color')),
-        field('يبدأ (اختياري)', bindTime(item, 'start', mark)),
-        field('ينتهي (اختياري)', bindTime(item, 'end', mark))));
+        field('اللون', bind(color, item, 'color'))));
   }));
   if (!draft.items.length) list.append(el('p', {className: 'empty', textContent: 'لا توجد إعلانات. أضف أول إعلان.'}));
 }
@@ -244,43 +225,37 @@ function renderApps() {
 }
 
 /* ---------- preview: same rules as AnnouncementBar.java ---------- */
-const preview = {timer: 0, frame: 0, index: -1};
+let previewFrame = 0;
 function restartPreview() {
-  clearTimeout(preview.timer); cancelAnimationFrame(preview.frame);
-  preview.index = -1; stepPreview();
-}
-function stepPreview() {
+  cancelAnimationFrame(previewFrame);
   if (!docs.ads || $('app').hidden || $('ads').hidden) return;
-  const draft = docs.ads.draft;
+  const draft = docs.ads.draft, strip = $('strip');
   const live = draft.active ? draft.items.filter(item => itemState(item)[1] === 'live') : [];
   $('bar').hidden = !live.length; $('tv-empty').hidden = !!live.length;
   if (!live.length) return;
-  preview.index = (preview.index + 1) % live.length;
-  const item = live[preview.index], label = $('bar-label'), text = $('bar-text');
-  const [height, size] = SIZES[draft.size], tint = COLORS[item.color][1];
-  const strong = item.message.match(/\p{L}/u);
-  const rtl = !!strong && /[\u0590-\u08ff\ufb1d-\ufefc]/.test(strong[0]);
-  $('bar').style.height = height + 'px'; $('bar').style.direction = rtl ? 'rtl' : 'ltr';
-  label.textContent = item.label.trim() || 'OFFERS'; label.style.color = tint; label.style.background = tint + '26'; label.style.fontSize = size - 2 + 'px';
-  text.textContent = item.message.replace(/\s+/g, ' ').trim(); text.style.fontSize = size + 'px'; text.style.direction = rtl ? 'rtl' : 'ltr';
-  const room = $('bar-track').clientWidth, width = text.offsetWidth;
-  const place = x => { text.style.transform = `translateX(${x}px)`; };
-  if (width <= room) {
-    place(rtl ? room - width : 0);
-    if (live.length > 1) preview.timer = setTimeout(stepPreview, draft.hold * 1000);
-    return;
-  }
-  const from = rtl ? -width : room, distance = room + width;
+  const [height, size] = SIZES[draft.size];
+  const rtlText = text => { const strong = text.match(/\p{L}/u); return !!strong && /[\u0590-\u08ff\ufb1d-\ufefc]/.test(strong[0]); };
+  const rtl = rtlText(live[0].message);
+  const segments = () => live.map(item => {
+    const title = el('b', {textContent: item.label.trim() || 'OFFERS'});
+    title.style.color = COLORS[item.color][1];
+    const words = el('span', {dir: rtlText(item.message) ? 'rtl' : 'ltr'}, title, item.message.replace(/\s+/g, ' ').trim());
+    return el('span', {className: 'segment'}, words, el('i'));
+  });
+  $('bar').style.height = height + 'px'; $('bar').style.fontSize = size + 'px';
+  strip.style.transform = 'none';
+  strip.dir = rtl ? 'rtl' : 'ltr';
+  strip.replaceChildren(...segments());
+  const width = strip.offsetWidth;
+  for (let covered = width; covered < $('bar').clientWidth + width; covered += width) strip.append(...segments());
   let start = 0;
   const tick = now => {
     start = start || now;
-    const moved = (now - start) / 1000 * SPEEDS[draft.speed];
-    if (moved >= distance) { stepPreview(); return; }
-    place(from + (rtl ? moved : -moved));
-    preview.frame = requestAnimationFrame(tick);
+    const moved = (now - start) / 1000 * SPEEDS[draft.speed] % width;
+    strip.style.transform = `translateX(${rtl ? moved : -moved}px)`;
+    previewFrame = requestAnimationFrame(tick);
   };
-  place(from);
-  preview.frame = requestAnimationFrame(tick);
+  previewFrame = requestAnimationFrame(tick);
 }
 
 /* ---------- actions ---------- */
@@ -332,12 +307,8 @@ $('discard').addEventListener('click', async () => {
 });
 $('active').addEventListener('change', event => { docs.ads.draft.active = event.target.checked; renderAds(); edited(); });
 for (const key of ['size', 'speed']) $(key).addEventListener('change', event => { docs.ads.draft[key] = event.target.value; edited(); });
-$('hold').addEventListener('change', event => {
-  const value = Math.min(60, Math.max(4, parseInt(event.target.value, 10) || 10));
-  event.target.value = value; docs.ads.draft.hold = value; edited();
-});
 $('add-ad').addEventListener('click', () => {
-  docs.ads.draft.items.push({enabled: true, label: 'OFFERS', message: '', color: 'gold', start: '', end: ''});
+  docs.ads.draft.items.push({enabled: true, label: 'OFFERS', message: '', color: 'gold'});
   renderAds(); edited(); $('ad-list').lastElementChild.querySelector('textarea').focus();
 });
 $('add-app').addEventListener('click', () => {
@@ -352,12 +323,7 @@ document.querySelectorAll('[data-page]').forEach(button => button.addEventListen
 }));
 for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { lastUse = Date.now(); }, true);
 setInterval(() => {
-  if (!token) return;
-  if (Date.now() - lastUse > LOCK_AFTER && !busy) { lock('قُفلت اللوحة لعدم الاستخدام. تعديلاتك ما زالت هنا.'); return; }
-  document.querySelectorAll('[data-ad]').forEach(chip => {   // a schedule may have just started or ended
-    const [text, kind] = itemState(docs.ads.draft.items[chip.dataset.ad]);
-    if (chip.textContent !== text) { chip.textContent = text; chip.className = 'chip ' + kind; restartPreview(); }
-  });
+  if (token && !busy && Date.now() - lastUse > LOCK_AFTER) lock('قُفلت اللوحة لعدم الاستخدام. تعديلاتك ما زالت هنا.');
 }, 10000);
 window.addEventListener('beforeunload', event => { if (dirty('ads') || dirty('apps')) event.preventDefault(); });
 

@@ -85,7 +85,6 @@ public final class ElectroSatActivity extends Activity {
     private AnnouncementBar announcementBar;
     private AppStore appStore;
     private AnnouncementFeed announcementFeed;
-    private long serverClockOffset;
     private boolean announcementsActive;
     private int announcementRequest;
     private long installingDownloadId = -1L;
@@ -284,7 +283,7 @@ public final class ElectroSatActivity extends Activity {
 
     private void renderAnnouncements() {
         if (!announcementsActive || announcementBar == null || announcementFeed == null) return;
-        announcementBar.show(announcementFeed, System.currentTimeMillis() + serverClockOffset);
+        announcementBar.show(announcementFeed);
     }
 
     private void loadAnnouncements() {
@@ -295,14 +294,12 @@ public final class ElectroSatActivity extends Activity {
             HttpURLConnection connection = null;
             AnnouncementFeed received = null;
             String body = null;
-            long serverTime = 0L;
             try {
                 URL url = new URL("https://raw.githubusercontent.com/" + DEFAULT_UPDATE_REPO + "/main/announcements.json?time=" + System.currentTimeMillis());
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setConnectTimeout(8000);
                 connection.setReadTimeout(8000);
                 if (connection.getResponseCode() == HttpURLConnection.HTTP_OK) {
-                    serverTime = connection.getDate();
                     StringBuilder text = new StringBuilder();
                     try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
                         char[] buffer = new char[4096];
@@ -322,13 +319,10 @@ public final class ElectroSatActivity extends Activity {
             }
             final AnnouncementFeed feed = received;
             final String json = body;
-            // TV boxes often have a wrong clock, so schedules follow the server's time.
-            final long offset = serverTime > 0 ? serverTime - System.currentTimeMillis() : 0L;
             runOnUiThread(() -> {
                 if (!announcementsActive || request != announcementRequest) return;
                 if (feed != null) {
                     announcementFeed = feed;
-                    serverClockOffset = offset;
                     if (!json.equals(prefs.getString(PREF_ANNOUNCEMENTS, null))) prefs.edit().putString(PREF_ANNOUNCEMENTS, json).apply();
                 }
                 renderAnnouncements();

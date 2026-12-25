@@ -21,7 +21,7 @@ The application UI and package identity are Electro-Sat. This source project ret
 
 ## announcements.json
 
-The launcher refreshes this file every minute while it is open, and keeps the last copy when offline. `active` shows or hides the bar, `style` sets `size` (`small`, `medium`, `large`), `speed` (`slow`, `normal`, `fast`) and `holdSeconds`, and `items` holds up to 10 messages with `enabled`, `label`, `message`, `color` (`gold`, `red`, `green`, `blue`) and optional UTC `start` / `end` times.
+The launcher refreshes this file every minute while it is open, and keeps the last copy when offline. `active` shows or hides the bar, `style` sets `size` (`small`, `medium`, `large`) and `speed` (`slow`, `normal`, `fast`), and `items` holds up to 10 messages with `enabled`, `label`, `message` and `color` (`gold`, `red`, `green`, `blue`). The messages run as an endless news-style ticker until `active` is `false`.
 
 The top-level `enabled`, `label` and `message` are for launcher 1.1.0 and earlier. Version 1.2.0 ignores them when `items` is present.
 

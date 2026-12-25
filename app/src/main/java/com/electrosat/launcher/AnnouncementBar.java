@@ -1,160 +1,161 @@
 package com.electrosat.launcher;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextDirectionHeuristics;
+import android.text.TextPaint;
 import android.util.TypedValue;
-import android.view.Choreographer;
-import android.view.Gravity;
 import android.view.View;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Bottom announcement bar. Short messages stay still, long ones scroll once from end to end,
- * and several messages take turns. Arabic messages are laid out and scrolled right to left.
+ * News-style ticker at the bottom of the home screen. The messages follow one another in an endless
+ * strip that repeats without a gap, so the bar never empties until it is turned off on the dashboard.
+ * The strip runs in the reading direction of its first message.
  */
-final class AnnouncementBar extends LinearLayout {
+final class AnnouncementBar extends View {
     interface HeightListener { void onHeightChanged(int heightPx); }
 
-    private final TextView label;
-    private final TextView message;
-    private final FrameLayout track;
-    private final HeightListener heightListener;
-    private final Runnable advance = this::showNext;
-    private final Choreographer.FrameCallback frame = this::onFrame;
+    /** One message with its coloured title and the separator that follows it. */
+    private static final class Segment {
+        Layout label;
+        Layout message;
+        boolean rtl;
+        int content;
+        int width;
+    }
 
-    private List<AnnouncementFeed.Item> active = new ArrayList<>();
-    private AnnouncementFeed feed;
+    private final HeightListener heightListener;
+    private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final List<Segment> segments = new ArrayList<>();
+    private final int labelGap = dp(10);
+    private final int separatorGap = dp(26);
     private String shownKey = "";
-    private int index;
     private boolean running;
-    private long scrollStartNanos;
-    private float scrollFrom;
-    private float scrollTo;
+    private boolean stripRtl;
+    private float stripWidth;
+    private float speed;
+    private float offset;
+    private long lastFrame;
 
     AnnouncementBar(Context context, HeightListener heightListener) {
         super(context);
         this.heightListener = heightListener;
-        setGravity(Gravity.CENTER_VERTICAL);
         setBackgroundColor(0xF21C1C1E);
-        setPadding(dp(18), 0, dp(18), 0);
         setElevation(dp(8));
         setFocusable(false);
-        setClickable(false);
-        label = line(Typeface.BOLD);
-        label.setPadding(dp(9), dp(1), dp(9), dp(1));
-        addView(label, new LayoutParams(-2, -2));
-        track = new FrameLayout(context);
-        track.setClipChildren(true);
-        LayoutParams trackParams = new LayoutParams(0, -1, 1f);
-        trackParams.setMarginStart(dp(14));
-        addView(track, trackParams);
-        message = line(Typeface.NORMAL);
-        message.setTextColor(0xFFFFFFFF);
-        message.setGravity(Gravity.CENTER_VERTICAL);
-        track.addView(message, new FrameLayout.LayoutParams(-2, -1, Gravity.LEFT));
+        dot.setColor(0xFFE9B858);
         setVisibility(GONE);
     }
 
-    /** Applies a feed. Keeps the current message moving when nothing visible has changed. */
-    void show(AnnouncementFeed next, long now) {
-        List<AnnouncementFeed.Item> items = next.activeAt(now);
-        StringBuilder key = new StringBuilder().append(next.barHeightDp).append('|')
-                .append(next.speedDpPerSecond).append('|').append(next.holdMs);
-        for (AnnouncementFeed.Item item : items) key.append('\u0001').append(item.key());
-        if (running && key.toString().equals(shownKey)) return;
-        halt();
-        shownKey = key.toString();
-        feed = next;
-        active = items;
-        running = true;
-        if (active.isEmpty()) {
-            setVisibility(GONE);
-            heightListener.onHeightChanged(0);
-            return;
+    /** Applies a feed. The strip keeps its place when nothing visible has changed. */
+    void show(AnnouncementFeed feed) {
+        StringBuilder key = new StringBuilder().append(feed.barHeightDp).append('|').append(feed.speedDpPerSecond);
+        for (AnnouncementFeed.Item item : feed.items) key.append('\u0001').append(item.key());
+        if (!key.toString().equals(shownKey)) {
+            shownKey = key.toString();
+            build(feed);
         }
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, feed.textSizeSp - 2);
-        message.setTextSize(TypedValue.COMPLEX_UNIT_SP, feed.textSizeSp);
-        int height = dp(feed.barHeightDp);
-        if (getLayoutParams() != null) {
-            getLayoutParams().height = height;
-            requestLayout();
+        if (!running) {
+            running = true;
+            lastFrame = 0L;
         }
-        setVisibility(VISIBLE);
-        heightListener.onHeightChanged(height);
-        index = -1;
-        showNext();
+        invalidate();
     }
 
     /** Stops all movement, for when the launcher is not on screen. */
-    void stop() {
-        halt();
-        running = false;
-    }
+    void stop() { running = false; }
 
-    private void halt() {
-        removeCallbacks(advance);
-        Choreographer.getInstance().removeFrameCallback(frame);
-        message.animate().cancel();
-        message.setAlpha(1f);
-    }
-
-    private void showNext() {
-        if (!running || active.isEmpty()) return;
-        index = (index + 1) % active.size();
-        AnnouncementFeed.Item item = active.get(index);
-        boolean rtl = startsRightToLeft(item.message);
-
-        setLayoutDirection(rtl ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
-        label.setText(item.label);
-        label.setTextColor(item.accent);
-        GradientDrawable pill = new GradientDrawable();
-        pill.setCornerRadius(dp(7));
-        pill.setColor((item.accent & 0x00FFFFFF) | 0x26000000);
-        label.setBackground(pill);
-        message.setTextDirection(rtl ? TEXT_DIRECTION_RTL : TEXT_DIRECTION_LTR);
-        message.setText(item.message);
-
-        // Measured directly so the text is never cut to the width of the screen.
-        label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        int room = getResources().getDisplayMetrics().widthPixels - getPaddingLeft() - getPaddingRight()
-                - label.getMeasuredWidth() - dp(14);
-        int width = (int) Math.ceil(message.getPaint().measureText(item.message)) + dp(4);
-        message.getLayoutParams().width = width;
-        message.requestLayout();
-
-        if (width <= room) {
-            message.setTranslationX(rtl ? room - width : 0);
-            if (active.size() > 1) {
-                message.setAlpha(0f);
-                message.animate().alpha(1f).setDuration(350).start();
-                postDelayed(advance, feed.holdMs);
-            }
-            return;
+    private void build(AnnouncementFeed feed) {
+        segments.clear();
+        stripWidth = 0f;
+        offset = 0f;
+        lastFrame = 0L;
+        speed = dp(feed.speedDpPerSecond);
+        for (AnnouncementFeed.Item item : feed.items) {
+            Segment segment = new Segment();
+            segment.label = line(item.label, feed.textSizeSp, item.accent, Typeface.BOLD);
+            segment.message = line(item.message, feed.textSizeSp, 0xFFFFFFFF, Typeface.NORMAL);
+            segment.rtl = startsRightToLeft(item.message);
+            segment.content = segment.label.getWidth() + labelGap + segment.message.getWidth();
+            segment.width = segment.content + separatorGap * 2;
+            segments.add(segment);
+            stripWidth += segment.width;
         }
-        scrollFrom = rtl ? -width : room;
-        scrollTo = rtl ? room : -width;
-        message.setTranslationX(scrollFrom);
-        scrollStartNanos = 0L;
-        Choreographer.getInstance().postFrameCallback(frame);
+        boolean visible = !segments.isEmpty();
+        stripRtl = visible && segments.get(0).rtl;
+        int height = visible ? dp(feed.barHeightDp) : 0;
+        if (visible && getLayoutParams() != null) {
+            getLayoutParams().height = height;
+            requestLayout();
+        }
+        setContentDescription(description(feed));
+        setVisibility(visible ? VISIBLE : GONE);
+        heightListener.onHeightChanged(height);
     }
 
-    // Driven by frame time, not an Animator, so a TV with animations turned off still scrolls.
-    private void onFrame(long nanos) {
-        if (!running) return;
-        if (scrollStartNanos == 0L) scrollStartNanos = nanos;
-        float moved = (nanos - scrollStartNanos) / 1_000_000_000f * dp(feed.speedDpPerSecond);
-        if (moved >= Math.abs(scrollTo - scrollFrom)) {
-            showNext();
-            return;
+    // Moved by elapsed time, not an Animator, so a TV with animations turned off still scrolls.
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if (segments.isEmpty()) return;
+        long now = System.nanoTime();
+        if (running && lastFrame != 0L) {
+            // A long pause between frames must not make the text jump.
+            float seconds = Math.min(0.1f, (now - lastFrame) / 1_000_000_000f);
+            offset = (offset + seconds * speed) % stripWidth;
         }
-        message.setTranslationX(scrollFrom + (scrollTo > scrollFrom ? moved : -moved));
-        Choreographer.getInstance().postFrameCallback(frame);
+        lastFrame = now;
+
+        // edge is where the next segment starts: the left side going right, or the right side going left.
+        float edge = stripRtl ? getWidth() + offset : -offset;
+        for (int i = 0; stripRtl ? edge > 0 : edge < getWidth(); i = (i + 1) % segments.size()) {
+            Segment segment = segments.get(i);
+            float left = stripRtl ? edge - segment.width : edge;
+            if (left < getWidth() && left + segment.width > 0) drawSegment(canvas, segment, left);
+            edge = stripRtl ? left : edge + segment.width;
+        }
+        if (running) postInvalidateOnAnimation();
+    }
+
+    private void drawSegment(Canvas canvas, Segment segment, float left) {
+        float content = stripRtl ? left + separatorGap * 2 : left;
+        float label = segment.rtl ? content + segment.message.getWidth() + labelGap : content;
+        float message = segment.rtl ? content : content + segment.label.getWidth() + labelGap;
+        drawLine(canvas, segment.label, label);
+        drawLine(canvas, segment.message, message);
+        float centre = stripRtl ? left + separatorGap : left + segment.content + separatorGap;
+        canvas.drawCircle(centre, getHeight() / 2f, dp(3), dot);
+    }
+
+    private void drawLine(Canvas canvas, Layout line, float x) {
+        canvas.save();
+        canvas.translate(x, (getHeight() - line.getHeight()) / 2f);
+        line.draw(canvas);
+        canvas.restore();
+    }
+
+    private Layout line(String value, int sizeSp, int color, int style) {
+        TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        paint.setTypeface(Typeface.create("sans-serif", style));
+        paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, getResources().getDisplayMetrics()));
+        paint.setColor(color);
+        int width = (int) Math.ceil(Layout.getDesiredWidth(value, paint)) + 1;
+        return StaticLayout.Builder.obtain(value, 0, value.length(), paint, width)
+                .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                .setIncludePad(false)
+                .build();
+    }
+
+    private static String description(AnnouncementFeed feed) {
+        StringBuilder text = new StringBuilder();
+        for (AnnouncementFeed.Item item : feed.items) text.append(item.label).append(": ").append(item.message).append(". ");
+        return text.toString();
     }
 
     static boolean startsRightToLeft(String value) {
@@ -165,13 +166,6 @@ final class AnnouncementBar extends LinearLayout {
                     || direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) return true;
         }
         return false;
-    }
-
-    private TextView line(int style) {
-        TextView view = new TextView(getContext());
-        view.setSingleLine(true);
-        view.setTypeface(Typeface.create("sans-serif", style));
-        return view;
     }
 
     private int dp(int value) {

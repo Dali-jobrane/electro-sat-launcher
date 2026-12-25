@@ -51,22 +51,21 @@
 
     <main id="ads" class="page">
       <section class="panel" aria-label="معاينة">
-        <div id="tv" class="tv"><div id="bar" class="bar"><b id="bar-label"></b><div id="bar-track" class="track"><span id="bar-text"></span></div></div><p id="tv-empty">الشريط مخفي الآن</p></div>
+        <div id="tv" class="tv"><div id="bar" class="bar"><div id="strip" class="strip"></div></div><p id="tv-empty">الشريط متوقف</p></div>
         <small>معاينة تقريبية لأسفل شاشة التلفاز.</small>
       </section>
 
       <section class="panel">
-        <label class="switch"><span>إظهار الشريط على كل الأجهزة</span><input id="active" type="checkbox"></label>
+        <label class="switch"><span>تشغيل الشريط على كل الأجهزة</span><input id="active" type="checkbox"></label>
         <div class="fields">
           <label>الحجم<select id="size"><option value="small">صغير</option><option value="medium">متوسط</option><option value="large">كبير</option></select></label>
           <label>سرعة الحركة<select id="speed"><option value="slow">بطيئة</option><option value="normal">عادية</option><option value="fast">سريعة</option></select></label>
-          <label>مدة الإعلان القصير (ثوانٍ)<input id="hold" type="number" min="4" max="60" inputmode="numeric"></label>
         </div>
       </section>
 
       <div class="head"><h2>الإعلانات</h2><button type="button" class="outline" id="add-ad">+ إعلان جديد</button></div>
       <div id="ad-list" class="list"></div>
-      <p class="note">الإعلان الطويل يتحرك مرة كاملة ثم يأتي الذي بعده. الأجهزة التي ما زالت على الإصدار 1.1.0 تعرض أول إعلان مفعّل بلا موعد فقط.</p>
+      <p class="note">تمر الإعلانات المفعّلة واحدًا بعد الآخر دون توقف، مثل شريط قنوات الأخبار. لإخفاء الشريط أوقفه من الأعلى ثم اضغط «نشر».</p>
     </main>
 
     <main id="apps" class="page" hidden>
