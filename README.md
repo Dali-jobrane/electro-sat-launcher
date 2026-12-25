@@ -31,4 +31,4 @@ The top-level `enabled`, `label` and `message` are for launcher 1.1.0 and earlie
 
 ## Releases
 
-On the owner's computer, double-click `update-github.bat`. It builds the APK with the local signing key, pushes the code to `main`, publishes `docs/` to the `gh-pages` branch, and opens a new pre-release page when `versionName` is new. It never overwrites `announcements.json` or `catalog.json`, because the dashboard owns them. Raise `versionName` and `versionCode` for each release, test the pre-release on one TV, then clear "Set as a pre-release" to offer it through **System update**.
+On the owner's computer, double-click `update-github.bat`. It builds the APK with the local signing key, pushes the code to `main`, publishes `docs/` to the `gh-pages` branch, and puts the APK in the `apk-build` branch, ready to be attached to a release. It never overwrites `announcements.json` or `catalog.json`, because the dashboard owns them. Raise `versionName` and `versionCode` for each release, publish it as a pre-release, test it on one TV, then clear "Set as a pre-release" to offer it through **System update**.

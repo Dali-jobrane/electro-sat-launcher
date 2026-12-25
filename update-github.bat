@@ -67,17 +67,27 @@ for /f "tokens=3" %%v in ('findstr /c:"versionName" app\build.gradle.kts') do se
 copy /y app\build\outputs\apk\release\app-release.apk Electro-Sat-Launcher.apk >> "%LOG%" 2>&1
 if errorlevel 1 set "ERR=The code was uploaded, but the APK file was not found"
 if errorlevel 1 goto failed
-git ls-remote --exit-code --tags origin refs/tags/v%VER% >nul 2>nul
-if not errorlevel 1 goto done
-echo.
-echo Drag Electro-Sat-Launcher.apk into the GitHub page, then press "Publish release".
-start "" "https://github.com/Dali-jobrane/electro-sat-launcher/releases/new?tag=v%VER%&title=Electro-Sat+Launcher+%VER%&prerelease=1"
-explorer /select,"%cd%\Electro-Sat-Launcher.apk"
+rem The APK goes to its own branch, from which Claude attaches it to the release page.
+set "BLOB="
+set "TREE="
+set "APK="
+for /f %%b in ('git hash-object -w --no-filters Electro-Sat-Launcher.apk') do set "BLOB=%%b"
+if exist ".git\apk-index" del ".git\apk-index"
+set "GIT_INDEX_FILE=.git\apk-index"
+git update-index --add --cacheinfo "100644,%BLOB%,Electro-Sat-Launcher.apk" >> "%LOG%" 2>&1
+for /f %%t in ('git write-tree') do set "TREE=%%t"
+set "GIT_INDEX_FILE="
+for /f %%a in ('git commit-tree %TREE% -m "Electro-Sat Launcher %VER%"') do set "APK=%%a"
+if "%APK%"=="" set "ERR=The code was uploaded, but the APK could not be prepared"
+if "%APK%"=="" goto failed
+git push -f origin %APK%:refs/heads/apk-build >> "%LOG%" 2>&1
+if errorlevel 1 set "ERR=The code was uploaded, but the APK was not"
+if errorlevel 1 goto failed
 
 :done
 echo RESULT: OK %VER% >> "%LOG%"
 echo.
-echo DONE. The code and the dashboard are on GitHub.
+echo DONE. The code, the dashboard and the APK are on GitHub.
 pause
 exit /b 0
 
