@@ -7,7 +7,8 @@ const PAGE = 'https://dali-jobrane.github.io';
 const DASHBOARD = PAGE + '/electro-sat-launcher/';
 const FILES = {ads: 'announcements.json', apps: 'catalog.json'};
 const RIGHTS = ['ads', 'apps', 'versions'];
-const SESSION_HOURS = 12;
+const SESSION_DAYS = 60;   // counted again from each day of use, so only an unused sign-in ends
+const DAY = 24 * 3600000;
 const MAX_USERS = 50;
 const MAX_UPLOAD = 41 * 1024 * 1024;   // 30 MB as base64
 const WINDOW = 15 * 60 * 1000;
@@ -67,7 +68,7 @@ async function failed(db, keys) {
 async function openSession(db, row) {
   const secret = random(), now = Date.now();
   await db.batch([
-    db.prepare('INSERT INTO sessions (id, user, expires) VALUES (?, ?, ?)').bind(await sha256(secret), row.id, now + SESSION_HOURS * 3600000),
+    db.prepare('INSERT INTO sessions (id, user, expires) VALUES (?, ?, ?)').bind(await sha256(secret), row.id, now + SESSION_DAYS * DAY),
     db.prepare('DELETE FROM sessions WHERE expires < ?').bind(now),
     db.prepare('UPDATE users SET seen = ? WHERE id = ?').bind(now, row.id)
   ]);
@@ -77,9 +78,11 @@ async function signedIn(request, db) {
   const secret = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
   if (!/^[0-9a-f]{64}$/.test(secret)) refuse(401, 'session');
   const id = await sha256(secret);
-  const row = await db.prepare('SELECT users.* FROM sessions JOIN users ON users.id = sessions.user WHERE sessions.id = ? AND sessions.expires > ? AND users.enabled = 1')
+  const row = await db.prepare('SELECT users.*, sessions.expires AS until FROM sessions JOIN users ON users.id = sessions.user WHERE sessions.id = ? AND sessions.expires > ? AND users.enabled = 1')
     .bind(id, Date.now()).first();
   if (!row) refuse(401, 'session');
+  const fresh = Date.now() + SESSION_DAYS * DAY;
+  if (row.until < fresh - DAY) await db.prepare('UPDATE sessions SET expires = ? WHERE id = ?').bind(fresh, id).run();
   return {row, id};
 }
 const may = (row, right) => { if (!row.owner && !row.rights.split(',').includes(right)) refuse(403, 'right'); };
@@ -214,11 +217,6 @@ async function route(request, env, url) {
     ]);
     const row = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
     await note(db, row, 'link');
-    // Before there was a server, the encrypted token was a public file. It is not needed any more.
-    try {
-      const old = await github(data.token, contents('login.json') + '?ref=main');
-      await github(data.token, contents('login.json'), {method: 'DELETE', body: JSON.stringify({message: 'Remove the old dashboard sign-in', branch: 'main', sha: old.data.sha})});
-    } catch (error) { if (!(error instanceof Refusal)) throw error; }
     return openSession(db, row);
   }
 

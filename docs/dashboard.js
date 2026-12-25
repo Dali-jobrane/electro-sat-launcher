@@ -9,7 +9,6 @@ const SERVER = 'https://electro-sat-dashboard.asg-estca.workers.dev';
 const KEY_ROUNDS = 600000;
 const MIN_PASSWORD = 12;
 const MAX_UPLOAD = 30 * 1024 * 1024;
-const LOCK_AFTER = 15 * 60 * 1000;
 const MAX_ITEMS = 10;
 const COLORS = {gold: ['ذهبي', '#ffc45a'], red: ['أحمر', '#ff7a6b'], green: ['أخضر', '#6fdc97'], blue: ['أزرق', '#7dbbff']};
 const SIZES = {small: [24, 13, 'صغير'], medium: [32, 16, 'متوسط'], large: [42, 20, 'كبير']};
@@ -49,10 +48,9 @@ function translatePage() {
 
 const $ = id => document.getElementById(id);
 const encoder = new TextEncoder();
-let session = null, me = null, page = 'ads', busy = false, lastUse = Date.now(), lastLoad = 0;
+let session = null, me = null, page = 'ads', busy = false, lastLoad = 0;
 let notice = null;     // the result of the last action, shown until the next edit
 const docs = {ads: null, apps: null};   // each: {draft, saved, sha}
-let oldLogin = null;   // login.json, from before there was a server: read once to move the owner over
 
 /* ---------- helpers ---------- */
 function el(tag, props = {}, ...children) {
@@ -61,24 +59,15 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 function say(id, text, kind = '') { $(id).textContent = text; $(id).className = 'status ' + kind; }
-const fromBase64 = text => Uint8Array.from(atob(text.replace(/\s/g, '')), c => c.charCodeAt(0));
 const pretty = data => JSON.stringify(data, null, 2) + '\n';
 
 /* ---------- signing in ---------- */
 const userId = name => name.normalize('NFKC').trim().toLowerCase();
-async function derive(password, salt, rounds) {
-  const base = await crypto.subtle.importKey('raw', encoder.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
-  return new Uint8Array(await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds}, base, 256));
-}
 // The server gets this slow hash, never the password itself.
 async function passwordKey(name, password) {
-  const bytes = await derive(password, encoder.encode('electro-sat-dashboard|' + userId(name)), KEY_ROUNDS);
-  return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-async function openOldLogin(name, password) {
-  const key = await crypto.subtle.importKey('raw', await derive(password, fromBase64(oldLogin.salt), oldLogin.rounds), 'AES-GCM', false, ['decrypt']);
-  const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: fromBase64(oldLogin.iv), additionalData: encoder.encode(userId(name))}, key, fromBase64(oldLogin.data));
-  return new TextDecoder().decode(plain);
+  const base = await crypto.subtle.importKey('raw', encoder.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt: encoder.encode('electro-sat-dashboard|' + userId(name)), iterations: KEY_ROUNDS}, base, 256);
+  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 /* ---------- the server ---------- */
@@ -91,7 +80,7 @@ async function server(method, path, data) {
   const answer = await response.json().catch(() => ({}));
   if (response.ok) return answer;
   const error = new ServerError(response.status, answer.error || '');
-  if (error.code === 'session' && session) setTimeout(() => lock(t('انتهت جلستك أو تغيّر حسابك. ادخل من جديد.')));
+  if (error.code === 'session' && session && !$('app').hidden) setTimeout(() => lock(t('انتهت جلستك أو تغيّر حسابك. ادخل من جديد.')));
   throw error;
 }
 const REASONS = {
@@ -112,7 +101,6 @@ const REASONS = {
   missing: 'لم يعد هذا موجودًا. حدّث الصفحة.'
 };
 function explain(error) {
-  if (error.name === 'OperationError') return t(REASONS.password);
   if (REASONS[error.code]) return t(REASONS[error.code]);
   if (error.status) return t('حدث خطأ في الخادم ({0}). حاول بعد قليل.', error.status);
   return t('تعذر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.');
@@ -199,9 +187,13 @@ function showGate(message = '', kind = '', form = 'login') {
   $(form).querySelector('input').focus();
   say('gate-status', message, kind);
 }
+// This browser stays signed in until someone signs out here, or the account is changed or stopped.
+const store = (place, key, value) => { try { if (value === undefined) return place().getItem(key); if (value === null) place().removeItem(key); else place().setItem(key, value); } catch (_) { /* storage may be blocked */ } return null; };
+const saved = value => store(() => localStorage, 'dashboard-session', value);
+const lastPage = value => store(() => sessionStorage, 'dashboard-page', value);
 function lock(message = '') {
   if (session) server('POST', '/logout').catch(() => {});
-  session = null;
+  session = null; page = 'ads'; saved(null); lastPage(null);
   $('user-list').replaceChildren(); $('log').replaceChildren(); $('new-login').hidden = true;
   showGate(message);
 }
@@ -209,7 +201,7 @@ const usable = key => allowed(key) && (!FILES[key] || !!docs[key]);
 const allowed = key => key === 'account' || (key === 'users' ? me.owner : me.rights.includes(key));
 function openPage(key) {
   if (!usable(key)) key = PAGES.find(usable);
-  page = key;
+  page = key; lastPage(key);
   document.querySelectorAll('[data-page]').forEach(b => { b.hidden = !usable(b.dataset.page); if (b.dataset.page === key) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   for (const name of PAGES) $(name).hidden = name !== key;
   $('preview').hidden = !FILES[key];
@@ -223,10 +215,11 @@ async function enter(answer) {
   // Someone else's unpublished edits are not shown to the next person who signs in here.
   if (me && me.name !== answer.user.name) docs.ads = docs.apps = null;
   session = answer.session; me = answer.user;
+  saved(session);
   try { for (const key of Object.keys(FILES)) if (allowed(key) && !dirty(key)) await load(key); }
   catch (error) { if (!(error.code === 'link' && me.owner)) { session = null; throw error; } page = 'users'; }   // where the owner can mend the link
   for (const key of Object.keys(FILES)) if (!allowed(key)) docs[key] = null;
-  lastUse = lastLoad = Date.now();
+  lastLoad = Date.now();
   $('gate').hidden = true; $('app').hidden = false;
   $('who').textContent = me.name;
   $('no-rights').hidden = me.owner || !!me.rights.length;
@@ -501,11 +494,7 @@ $('login').addEventListener('submit', event => {
   event.preventDefault();
   const name = $('user').value, password = $('password').value;
   working($('login'), async () => {
-    const secret = oldLogin && await openOldLogin(name, password);
-    const key = await passwordKey(name, password);
-    const answer = secret ? await server('POST', '/link', {name, key, token: secret}) : await server('POST', '/login', {name, key});
-    oldLogin = null;
-    await enter(answer);
+    await enter(await server('POST', '/login', {name, key: await passwordKey(name, password)}));
   });
 });
 $('setup').addEventListener('submit', event => {
@@ -515,9 +504,7 @@ $('setup').addEventListener('submit', event => {
   if (issue) { say('gate-status', issue, 'bad'); return; }
   working($('setup'), async () => {
     session = null;
-    const answer = await server('POST', '/link', {name, key: await passwordKey(name, password), token: secret});
-    oldLogin = null;
-    await enter(answer);
+    await enter(await server('POST', '/link', {name, key: await passwordKey(name, password), token: secret}));
   });
 });
 $('relink').addEventListener('click', () => { showGate(t('إن كنت مستخدمًا أضافك صاحب اللوحة، فاطلب منه كلمة سر جديدة. الخطوات التالية لصاحب اللوحة وحده.'), '', 'setup'); });
@@ -736,12 +723,8 @@ $('add-app').addEventListener('click', () => {
   renderApps(); edited(); $('app-list').lastElementChild.querySelector('input').focus();
 });
 document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => openPage(button.dataset.page)));
-for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { lastUse = Date.now(); }, true);
 tickClock();
-setInterval(() => {
-  tickClock();
-  if (session && !$('app').hidden && !busy && Date.now() - lastUse > LOCK_AFTER) lock(t('قُفلت اللوحة لعدم الاستخدام. تعديلاتك ما زالت هنا.'));
-}, 10000);
+setInterval(tickClock, 10000);
 window.addEventListener('beforeunload', event => { if (busy || changed().length) event.preventDefault(); });
 
 $('token-link').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
@@ -749,11 +732,18 @@ $('token-link').href = 'https://github.com/settings/personal-access-tokens/new?'
 });
 (async () => {
   try {
-    const {linked} = await server('GET', '/status');
-    if (!linked) {
-      const response = await fetch(`https://raw.githubusercontent.com/${OWNER}/${REPO}/main/login.json?time=${Date.now()}`, {cache: 'no-store', credentials: 'omit'});
-      if (response.ok) oldLogin = await response.json();
+    const kept = saved(), before = lastPage();
+    if (kept) {
+      session = kept;
+      const {user} = await server('GET', '/me');
+      if (PAGES.includes(before)) page = before;
+      await enter({session: kept, user});
+      return;
     }
-    showGate('', '', linked || oldLogin ? 'login' : 'setup');
-  } catch (error) { showGate(explain(error), 'bad'); }
+    showGate('', '', (await server('GET', '/status')).linked ? 'login' : 'setup');
+  } catch (error) {
+    if (error.code === 'session') saved(null);
+    session = null;
+    showGate(explain(error), 'bad');
+  }
 })();

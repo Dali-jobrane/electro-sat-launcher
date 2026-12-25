@@ -137,7 +137,6 @@ const WORDS = {
   'إظهار كلمة السر': ['Afficher le mot de passe', 'Show password'],
   'نُشر. يصل إلى الأجهزة خلال ثوانٍ.': ['Publié. Arrive sur les appareils en quelques secondes.', 'Published. It reaches the devices within seconds.'],
   'ستُحذف تعديلاتك غير المنشورة وتُحمّل آخر نسخة منشورة. هل تتابع؟': ['Vos modifications non publiées seront supprimées et la dernière version publiée sera chargée. Continuer ?', 'Your unpublished changes will be removed and the latest published version loaded. Continue?'],
-  'قُفلت اللوحة لعدم الاستخدام. تعديلاتك ما زالت هنا.': ['Verrouillé faute d’activité. Vos modifications sont toujours là.', 'Locked because it was not in use. Your changes are still here.'],
   'Electro-Sat | لوحة التحكم': ['Electro-Sat | Tableau de bord', 'Electro-Sat | Dashboard'],
   'فعّل JavaScript لاستخدام اللوحة.': ['Activez JavaScript pour utiliser le tableau de bord.', 'Turn on JavaScript to use the dashboard.'],
   'لوحة التحكم': ['Tableau de bord', 'Dashboard'],

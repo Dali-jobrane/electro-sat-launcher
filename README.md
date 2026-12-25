@@ -25,6 +25,7 @@ Publish each APK as a GitHub Release named `v` plus its version, with the asset 
 - People sign in with a user name and password. The browser sends a PBKDF2 hash of the password and the Worker stores a salted hash of that. Six wrong tries stop that address for 15 minutes.
 - The owner adds users in **المستخدمون** and chooses what each may change: the bar (`ads`), the store (`apps`) or the versions (`versions`). The Worker checks this on every request, so changing, disabling or deleting a user takes effect at once. Only the owner can manage users.
 - The owner can hand the dashboard to another user (**نقل ملكية اللوحة**) and stay as an ordinary user or leave. There is always exactly one owner.
+- A browser stays signed in until someone signs out there, the account is changed or stopped, or it is not used for 60 days.
 - The page is in Arabic, French and English and starts in the device's language. Arabic is written in `docs/dashboard.js` and `docs/index.html`; `docs/lang.js` maps each Arabic text to the other two.
 - After changing `style.css`, `lang.js` or `dashboard.js`, raise the `?v=` numbers in `docs/index.html`, or browsers mix old and new files for ten minutes.
 - If the owner forgets the password, **نسيت كلمة السر؟** asks for a short-lived fine-grained token from the `Dali-jobrane` account as proof. Whoever controls that account can always recover the dashboard.
