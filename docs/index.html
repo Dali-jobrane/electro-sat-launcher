@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; connect-src https://electro-sat-dashboard.asg-estca.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
@@ -26,13 +26,17 @@
     </form>
     <form id="setup" hidden>
       <h1>ربط اللوحة بـ GitHub</h1>
-      <p>خطوة واحدة لصاحب الحساب <b dir="ltr">Dali-jobrane</b>. بعدها يكون الدخول باسم مستخدم وكلمة سر فقط.</p>
+      <p>خطوة واحدة لصاحب الحساب <b dir="ltr">Dali-jobrane</b>. بعدها يكون الدخول باسم مستخدم وكلمة سر فقط، ويبقى الرمز في الخادم ولا يراه أحد.</p>
       <ol>
         <li><a id="token-link" target="_blank" rel="noopener noreferrer">افتح صفحة الربط في GitHub</a>.</li>
         <li>تحت <b dir="ltr">Repository access</b> اختر <b dir="ltr">Only select repositories</b> ثم <b dir="ltr">electro-sat-launcher</b> وحده.</li>
         <li>اضغط <b dir="ltr">Generate token</b> وانسخ الرمز والصقه هنا.</li>
       </ol>
       <label>رمز الربط<input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required></label>
+      <div id="setup-account">
+        <label>اسم المستخدم<input id="setup-user" type="text" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40"></label>
+        <label>كلمة سر جديدة<input id="setup-pass" type="password" dir="ltr" autocomplete="new-password"></label>
+      </div>
       <button class="primary" type="submit">ربط</button>
     </form>
     <p id="gate-status" class="status" role="status"></p>
@@ -46,6 +50,7 @@
         <button type="button" data-page="ads" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 15h18M6 17h6"/></svg>الشريط</button>
         <button type="button" data-page="apps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M4 20h16"/></svg>المتجر</button>
         <button type="button" data-page="versions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg>النسخ</button>
+        <button type="button" data-page="users"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20a7 7 0 0 1 14 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5A7 7 0 0 1 22 20"/></svg>المستخدمون</button>
         <button type="button" data-page="account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/></svg>الحساب</button>
       </nav>
       <button type="button" class="quiet" id="lock">خروج</button>
@@ -93,15 +98,36 @@
         <div id="version-list" class="list"></div>
       </main>
 
-      <main id="account" class="page" hidden>
-        <form id="account-form">
-          <h2 id="account-title">اختر اسم مستخدم وكلمة سر</h2>
-          <p class="note">تدخل بهما من أي هاتف أو حاسوب. احفظهما في هاتفك عندما يعرض عليك ذلك.</p>
-          <label>اسم المستخدم<input id="new-user" type="text" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="40" required></label>
-          <label>كلمة السر<input id="new-pass" type="password" dir="ltr" autocomplete="new-password" autocapitalize="none" spellcheck="false" required><small>16 حرفًا على الأقل. كلما كانت أطول وأغرب كانت لوحتك أصعب على المخترقين.</small></label>
+      <main id="users" class="page" hidden>
+        <p id="expiry" class="expiry" hidden><span></span> <button type="button" class="outline" id="renew">تجديد الربط</button></p>
+        <div class="head"><h2>المستخدمون</h2></div>
+        <p id="user-status" class="status" role="status"></p>
+        <section id="new-login" class="new-login" hidden>
+          <b>بيانات الدخول</b>
+          <pre id="login-text" dir="rtl"></pre>
+          <small>تظهر مرة واحدة فقط. انسخها وأرسلها لصاحبها الآن.</small>
+          <div class="row"><button type="button" class="primary" id="copy-login">نسخ</button><button type="button" id="hide-login">إخفاء</button></div>
+        </section>
+        <div id="user-list" class="list"></div>
+        <form id="add-user">
+          <h2>مستخدم جديد</h2>
+          <label>اسم المستخدم<input id="add-name" type="text" dir="auto" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="3" maxlength="40" required></label>
+          <label>كلمة السر<input id="add-pass" type="text" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" required><small>12 حرفًا على الأقل.</small></label>
           <button type="button" class="outline" id="suggest">اقترح كلمة سر قوية</button>
-          <label>أعد كلمة السر<input id="new-again" type="password" dir="ltr" autocomplete="new-password" autocapitalize="none" spellcheck="false" required></label>
-          <button type="submit" class="primary">حفظ</button>
+          <fieldset id="add-rights"><legend>يستطيع تعديل</legend></fieldset>
+          <button type="submit" class="primary">إضافة المستخدم</button>
+        </form>
+        <section class="activity"><h2>آخر النشاطات</h2><ul id="log"></ul></section>
+      </main>
+
+      <main id="account" class="page" hidden>
+        <p id="no-rights" class="note" hidden>لم يمنحك صاحب اللوحة صلاحية أي قسم بعد.</p>
+        <form id="account-form">
+          <h2>كلمة سر <span id="who" dir="auto"></span></h2>
+          <label>كلمة السر الحالية<input id="old-pass" type="password" dir="ltr" autocomplete="current-password" required></label>
+          <label>كلمة السر الجديدة<input id="new-pass" type="password" dir="ltr" autocomplete="new-password" required><small>12 حرفًا على الأقل.</small></label>
+          <label>أعد كلمة السر الجديدة<input id="new-again" type="password" dir="ltr" autocomplete="new-password" required></label>
+          <button type="submit" class="primary">تغيير كلمة السر</button>
           <p id="account-status" class="status" role="status"></p>
         </form>
       </main>

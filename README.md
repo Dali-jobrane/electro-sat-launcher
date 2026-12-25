@@ -19,13 +19,15 @@ Publish each APK as a GitHub Release named `v` plus its version, with the asset 
 
 ## Dashboard
 
-Four sections: the announcement bar, the store's apps, the launcher's versions and the account. One **نشر** button publishes everything that changed; **السجل** brings back an earlier publication. An APK can be uploaded from the page into `apps/` (up to 30 MB).
+`docs/` is the page (GitHub Pages, `gh-pages` branch). `server/worker.js` is its server: the Cloudflare Worker `electro-sat-dashboard` with the D1 database of the same name, bound as `DB`. Both are on free plans.
 
-`docs/` is a static dashboard for GitHub Pages (Settings → Pages → Deploy from a branch → `gh-pages` / root). It is free and has no server. Anyone can open the page, but it can only save with a GitHub token that has write access to this repository.
+- The page never talks to GitHub. The Worker holds the owner's fine-grained GitHub token (this repository only, **Contents: read and write**) and makes every change itself.
+- People sign in with a user name and password. The browser sends a PBKDF2 hash of the password and the Worker stores a salted hash of that. Six wrong tries stop that address for 15 minutes.
+- The owner adds users in **المستخدمون** and chooses what each may change: the bar (`ads`), the store (`apps`) or the versions (`versions`). The Worker checks this on every request, so changing, disabling or deleting a user takes effect at once. Only the owner can manage users.
+- Whoever has the owner's GitHub token can take over the owner account: that is how the dashboard is linked, renewed when the token expires, and recovered when the password is forgotten.
+- After changing `server/worker.js`, deploy it to the Worker again; `update-github.bat` does not do that.
 
-- Sign in with a user name and password from any device. `login.json` holds the owner's GitHub token, encrypted in the browser with them (PBKDF2 + AES-GCM). That file is public, so the password must be long: the dashboard requires at least 16 characters.
-- The token is **fine-grained**, limited to this repository with **Contents: read and write**. It is pasted once when the dashboard is linked, and again only when it expires. Never commit a plain token.
-- Changing the password does not lock out someone who knows the old one, because earlier versions of `login.json` stay in the history. If a password leaks, delete the token in GitHub → Settings → Developer settings and link the dashboard again.
+One **نشر** button publishes everything that changed, **السجل** brings back an earlier publication, and an APK of up to 30 MB can be uploaded into `apps/`.
 
 ## announcements.json
 

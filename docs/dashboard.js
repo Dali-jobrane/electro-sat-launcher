@@ -1,15 +1,13 @@
 'use strict';
-// Sign-in without a server: login.json holds the owner's GitHub token encrypted with the user name and
-// password, which never leave the browser. The file is public, so its safety rests on the password: keep
-// the length rule and the slow key derivation. GitHub itself checks the token on every write.
+// The page of the dashboard. Everything goes through server/worker.js, which holds the GitHub token and
+// checks each request against the signed-in user's rights. Hiding a section here is only for tidiness.
 if (window.top !== window.self) { document.documentElement.remove(); throw new Error('Framing is not allowed'); }
 
 const OWNER = 'Dali-jobrane';
 const REPO = 'electro-sat-launcher';
-const API = 'https://api.github.com';
-const LOGIN_FILE = 'login.json';
-const LOGIN_ROUNDS = 1000000;
-const MIN_PASSWORD = 16;
+const SERVER = 'https://electro-sat-dashboard.asg-estca.workers.dev';
+const KEY_ROUNDS = 600000;
+const MIN_PASSWORD = 12;
 const MAX_UPLOAD = 30 * 1024 * 1024;
 const LOCK_AFTER = 15 * 60 * 1000;
 const MAX_ITEMS = 10;
@@ -17,15 +15,16 @@ const COLORS = {gold: ['ذهبي', '#ffc45a'], red: ['أحمر', '#ff7a6b'], gre
 const SIZES = {small: [24, 13, 'صغير'], medium: [32, 16, 'متوسط'], large: [42, 20, 'كبير']};
 const SPEEDS = {slow: [45, 'بطيئة'], normal: [70, 'عادية'], fast: [110, 'سريعة']};
 const FILES = {ads: 'announcements.json', apps: 'catalog.json'};
-const PAGES = ['ads', 'apps', 'versions', 'account'];
+const RIGHTS = {ads: 'الشريط', apps: 'المتجر', versions: 'النسخ'};
+const PAGES = ['ads', 'apps', 'versions', 'users', 'account'];
 
 const $ = id => document.getElementById(id);
 const encoder = new TextEncoder();
-let token = null, page = 'ads', busy = false, lastUse = Date.now(), lastLoad = 0;
+let session = null, me = null, page = 'ads', busy = false, lastUse = Date.now(), lastLoad = 0;
 let notice = null;     // the result of the last action, shown until the next edit
 const docs = {ads: null, apps: null};   // each: {draft, saved, sha}
-let account = null;    // the contents of login.json, or null when there is none yet
-let renewal = null;    // the user name and password to keep when an expired token is replaced
+let oldLogin = null;   // login.json, from before there was a server: read once to move the owner over
+let renewal = null;    // the owner's name and key, kept to link again when the GitHub token has expired
 
 /* ---------- helpers ---------- */
 function el(tag, props = {}, ...children) {
@@ -34,66 +33,62 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 function say(id, text, kind = '') { $(id).textContent = text; $(id).className = 'status ' + kind; }
-const toBase64 = bytes => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
 const fromBase64 = text => Uint8Array.from(atob(text.replace(/\s/g, '')), c => c.charCodeAt(0));
 const pretty = data => JSON.stringify(data, null, 2) + '\n';
 
-/* ---------- encrypted token ---------- */
-async function deriveKey(password, salt, rounds) {
-  const base = await crypto.subtle.importKey('raw', encoder.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
+/* ---------- signing in ---------- */
+const userId = name => name.normalize('NFKC').trim().toLowerCase();
+async function derive(password, salt, rounds) {
+  const base = await crypto.subtle.importKey('raw', encoder.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds}, base, 256));
 }
-const userBytes = user => encoder.encode(user.normalize('NFKC').trim().toLowerCase());
-async function sealToken(secret, user, password) {
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveKey(password, salt, LOGIN_ROUNDS);
-  const data = await crypto.subtle.encrypt({name: 'AES-GCM', iv, additionalData: userBytes(user)}, key, encoder.encode(secret));
-  return {version: 1, rounds: LOGIN_ROUNDS, salt: toBase64(salt), iv: toBase64(iv), data: toBase64(new Uint8Array(data))};
+// The server gets this slow hash, never the password itself.
+async function passwordKey(name, password) {
+  const bytes = await derive(password, encoder.encode('electro-sat-dashboard|' + userId(name)), KEY_ROUNDS);
+  return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
 }
-async function openToken(user, password) {
-  const key = await deriveKey(password, fromBase64(account.salt), account.rounds);
-  const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: fromBase64(account.iv), additionalData: userBytes(user)}, key, fromBase64(account.data));
+async function openOldLogin(name, password) {
+  const key = await crypto.subtle.importKey('raw', await derive(password, fromBase64(oldLogin.salt), oldLogin.rounds), 'AES-GCM', false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: fromBase64(oldLogin.iv), additionalData: encoder.encode(userId(name))}, key, fromBase64(oldLogin.data));
   return new TextDecoder().decode(plain);
 }
-async function saveAccount(user, password) {
-  const box = await sealToken(token, user, password);
-  let sha;
-  try { sha = (await api(filePath(LOGIN_FILE) + '?ref=main')).sha; } catch (error) { if (error.status !== 404) throw error; }
-  await api(filePath(LOGIN_FILE), {method: 'PUT', body: JSON.stringify({
-    message: 'Update dashboard sign-in', branch: 'main', sha, content: toBase64(encoder.encode(pretty(box)))
-  })});
-  account = box;
-}
 
-/* ---------- GitHub ---------- */
-class ApiError extends Error { constructor(status) { super('HTTP ' + status); this.status = status; } }
-async function api(path, options = {}, secret = token) {
-  const response = await fetch(API + path, {
-    ...options, cache: 'no-store', credentials: 'omit', redirect: 'error',
-    headers: {Accept: 'application/vnd.github+json', ...(secret ? {Authorization: 'Bearer ' + secret} : {}), 'X-GitHub-Api-Version': '2022-11-28'}
-  });
-  if (!response.ok) throw new ApiError(response.status);
-  return response.json();
+/* ---------- the server ---------- */
+class ServerError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
+async function server(method, path, data) {
+  const headers = session ? {Authorization: 'Bearer ' + session} : {};
+  if (data !== undefined) headers['Content-Type'] = 'application/json';
+  const response = await fetch(SERVER + path, {method, headers, cache: 'no-store', credentials: 'omit', redirect: 'error',
+    body: data === undefined ? undefined : typeof data === 'string' ? data : JSON.stringify(data)});
+  const answer = await response.json().catch(() => ({}));
+  if (response.ok) return answer;
+  const error = new ServerError(response.status, answer.error || '');
+  if (error.code === 'session' && session) setTimeout(() => lock('انتهت جلستك أو تغيّر حسابك. ادخل من جديد.'));
+  if (error.code === 'link' && me && me.owner) setTimeout(() => showGate('انتهى الربط مع GitHub. اربطه مرة واحدة، وتبقى كلمة السر والمستخدمون كما هم.', 'bad', 'setup'));
+  throw error;
 }
-// Read as a plain file: GitHub's API allows few requests from a network that has not signed in.
-async function readAccount() {
-  const response = await fetch(`https://raw.githubusercontent.com/${OWNER}/${REPO}/main/${LOGIN_FILE}?time=${Date.now()}`,
-    {cache: 'no-store', credentials: 'omit', redirect: 'error'});
-  if (!response.ok && response.status !== 404) throw new ApiError(response.status);
-  account = response.ok ? await response.json() : null;
-}
-const filePath = name => `/repos/${OWNER}/${REPO}/contents/${name}`;
-async function checkOwner(secret) {
-  const user = await api('/user', {}, secret);
-  if (String(user.login).toLowerCase() !== OWNER.toLowerCase()) throw new Error('owner');
-}
+const REASONS = {
+  password: 'اسم المستخدم أو كلمة السر غير صحيحة.',
+  disabled: 'هذا الحساب موقوف. اتصل بصاحب اللوحة.',
+  wait: 'محاولات كثيرة. انتظر 15 دقيقة ثم حاول من جديد.',
+  session: 'انتهت جلستك. ادخل من جديد.',
+  right: 'لا تملك صلاحية هذا القسم.',
+  link: 'انتهى الربط مع GitHub. على صاحب اللوحة أن يدخل ويجدده.',
+  token: 'هذا الرمز لا يصلح. أنشئه من حساب ' + OWNER + ' بصلاحية الكتابة على ' + REPO + '.',
+  changed: 'عُدّل من جهاز آخر منذ فتحته. اضغط «تراجع» لتحميل آخر نسخة ثم أعد التعديل.',
+  taken: 'اسم المستخدم هذا موجود. اختر اسمًا آخر.',
+  name: 'اسم المستخدم يجب أن يكون بين 3 و40 حرفًا.',
+  full: 'وصلت إلى الحد الأقصى من المستخدمين.',
+  content: 'رفض الخادم محتوى غير صالح. راجع النصوص والروابط.',
+  size: 'الملف أكبر من المسموح.',
+  github: 'لم يستجب GitHub. حاول بعد قليل.',
+  missing: 'لم يعد هذا موجودًا. حدّث الصفحة.'
+};
 function explain(error) {
-  if (error.message === 'owner') return 'هذا الرمز ليس لحساب ' + OWNER + '.';
-  if (error.status === 401) return 'انتهى الربط مع GitHub أو أُلغي. اربط اللوحة من جديد.';
-  if (error.status === 403 || error.status === 404) return 'الربط مع GitHub لا يسمح بالكتابة على ' + REPO + '. راجع خطوتي المستودع والصلاحية.';
-  if (error.status === 409 || error.status === 422) return 'عُدّل من جهاز آخر منذ فتحته. اضغط «تراجع» لتحميل آخر نسخة ثم أعد التعديل.';
-  if (error.status) return 'رد GitHub بخطأ ' + error.status + '. حاول بعد قليل.';
-  return 'تعذر الاتصال بـ GitHub. تحقق من الإنترنت ثم أعد المحاولة.';
+  if (error.name === 'OperationError') return REASONS.password;
+  if (REASONS[error.code]) return REASONS[error.code];
+  if (error.status) return 'حدث خطأ في الخادم (' + error.status + '). حاول بعد قليل.';
+  return 'تعذر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.';
 }
 
 /* ---------- data ---------- */
@@ -126,28 +121,21 @@ const APP_FIELDS = ['name', 'apkUrl', 'version', 'description', 'iconUrl'];
 // A link copied from a file's page on GitHub opens a web page; the launcher needs the file itself.
 const directLink = url => url.replace(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/(?:blob|raw)\/(.+?)(?:\?.*)?$/, 'https://raw.githubusercontent.com/$1/$2');
 const codecs = {
-  ads: {read: readAds, write: writeAds, empty: {}},
+  ads: {read: readAds, write: writeAds},
   apps: {
     read: raw => (Array.isArray(raw.apps) ? raw.apps : []).map(a => Object.fromEntries(APP_FIELDS.map(key => [key, String(a[key] || '')]))),
     write: apps => ({apps: apps.map(a => {
       const out = Object.fromEntries(APP_FIELDS.map(key => [key, a[key].trim()]));
       out.apkUrl = directLink(out.apkUrl); out.iconUrl = directLink(out.iconUrl);
       return out;
-    })}),
-    empty: {apps: []}
+    })})
   }
 };
-const changed = () => Object.keys(FILES).filter(dirty);
+const changed = () => !me ? [] : Object.keys(FILES).filter(dirty);
 const dirty = key => !!docs[key] && pretty(codecs[key].write(docs[key].draft)) !== docs[key].saved;
 async function load(key) {
-  let raw = codecs[key].empty, sha;
-  try {
-    const file = await api(filePath(FILES[key]) + '?ref=main');
-    sha = file.sha;
-    raw = JSON.parse(new TextDecoder().decode(fromBase64(file.content)));
-  } catch (error) { if (error.status !== 404) throw error; }
-  const draft = codecs[key].read(raw);
-  docs[key] = {draft, sha, saved: pretty(codecs[key].write(draft))};
+  const file = await server('GET', '/file/' + key), draft = codecs[key].read(file.data);
+  docs[key] = {draft, sha: file.sha, saved: pretty(codecs[key].write(draft))};
 }
 function linkProblem(value) {
   let url;
@@ -176,35 +164,47 @@ function problem(key) {
 }
 
 /* ---------- screens ---------- */
-function showGate(message = '', kind = '', form = '') {
+function showGate(message = '', kind = '', form = 'login') {
   if ($('history').open) $('history').close();
   $('app').hidden = true; $('gate').hidden = false;
-  form = form || (account ? 'login' : 'setup');
   for (const id of ['login', 'setup']) $(id).hidden = id !== form;
   $('relink').hidden = form === 'setup';
+  $('setup-account').hidden = !!renewal;
+  for (const id of ['setup-user', 'setup-pass']) $(id).required = !renewal;
   $(form).querySelector('input').focus();
   say('gate-status', message, kind);
 }
-function lock(message = '') { token = null; showGate(message); }
+function lock(message = '') {
+  if (session) server('POST', '/logout').catch(() => {});
+  session = null; renewal = null;
+  $('user-list').replaceChildren(); $('log').replaceChildren(); $('new-login').hidden = true;
+  showGate(message);
+}
+const allowed = key => key === 'account' || (key === 'users' ? me.owner : me.rights.includes(key));
 function openPage(key) {
+  if (!allowed(key)) key = PAGES.find(allowed);
   page = key;
-  document.querySelectorAll('[data-page]').forEach(b => { if (b.dataset.page === key) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.querySelectorAll('[data-page]').forEach(b => { b.hidden = !allowed(b.dataset.page); if (b.dataset.page === key) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   for (const name of PAGES) $(name).hidden = name !== key;
   $('preview').hidden = !FILES[key];
   document.querySelector('.desk').classList.toggle('solo', !FILES[key]);
   $('tv-home').hidden = key !== 'ads'; $('tv-store').hidden = key !== 'apps';
-  $('account-title').textContent = account ? 'تغيير اسم المستخدم وكلمة السر' : 'اختر اسم مستخدم وكلمة سر';
   if (key === 'versions') loadVersions();
+  if (key === 'users') loadUsers();
   refresh(); restartPreview();
 }
-async function enter(secret) {
-  await checkOwner(secret);
-  token = secret;
-  try { for (const key of Object.keys(FILES)) if (!dirty(key)) await load(key); }
-  catch (error) { token = null; throw error; }
+async function enter(answer) {
+  // Someone else's unpublished edits are not shown to the next person who signs in here.
+  if (me && me.name !== answer.user.name) docs.ads = docs.apps = null;
+  session = answer.session; me = answer.user;
+  try { for (const key of Object.keys(FILES)) if (allowed(key) && !dirty(key)) await load(key); }
+  catch (error) { if (!(error.code === 'link' && me.owner)) session = null; throw error; }
+  for (const key of Object.keys(FILES)) if (!allowed(key)) docs[key] = null;
   lastUse = lastLoad = Date.now();
   $('gate').hidden = true; $('app').hidden = false;
-  render(); openPage(account ? page : 'account');
+  $('who').textContent = me.name;
+  $('no-rights').hidden = me.owner || !!me.rights.length;
+  openPage(page); render();
 }
 function refresh() {
   const waiting = changed();
@@ -224,7 +224,7 @@ function announce(text, kind = '') {
   refresh();
 }
 function edited() { announce(''); restartPreview(); }
-function render() { renderAds(); renderApps(); restartPreview(); }
+function render() { if (docs.ads) renderAds(); if (docs.apps) renderApps(); restartPreview(); }
 
 function field(title, input, extra) { return el('label', {}, title, input, ...(extra ? [extra] : [])); }
 function bind(input, target, key, after = () => {}) {
@@ -341,10 +341,9 @@ $('file').addEventListener('change', async () => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error('apk');
     const base = (file.name.replace(/\.apk$/i, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'app').slice(0, 60);
-    // A new name each time, and a link to this exact commit: neither can be served from an old cache.
+    // A new name each time: the old file is never served from a cache.
     const name = `${base}-${Date.now().toString(36)}.apk`;
-    const saved = await api(filePath('apps/' + name), {method: 'PUT', body: JSON.stringify({message: 'Upload ' + name + ' from dashboard', branch: 'main', content: await fileBase64(file)})});
-    app.apkUrl = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${saved.commit.sha}/apps/${name}`;
+    app.apkUrl = (await server('POST', '/upload/' + name, await fileBase64(file))).url;
     if (!app.name.trim()) app.name = base;
     result = ['رُفع الملف ووُضع رابطه. اضغط «نشر» ليظهر في المتجر.', ''];
   } catch (error) { result = [error.message === 'apk' ? 'هذا الملف ليس تطبيق أندرويد (APK).' : explain(error), 'bad']; }
@@ -362,35 +361,30 @@ const when = value => new Date(value).toLocaleString('ar-TN', {day: 'numeric', m
 async function loadVersions() {
   say('version-status', 'جارٍ التحميل…');
   try {
-    const list = (await api(`/repos/${OWNER}/${REPO}/releases?per_page=20`)).filter(release => !release.draft);
-    let official = 0;
-    try { official = (await api(`/repos/${OWNER}/${REPO}/releases/latest`)).id; } catch (error) { if (error.status !== 404) throw error; }
-    renderVersions(list, official);
+    renderVersions(await server('GET', '/releases'));
     say('version-status', '');
   } catch (error) { say('version-status', explain(error), 'bad'); }
 }
-function renderVersions(list, official) {
+function renderVersions(list) {
   $('version-list').replaceChildren(...list.map(release => {
-    const isOfficial = release.id === official, file = release.assets.find(asset => asset.name.endsWith('.apk'));
-    const downloads = release.assets.reduce((sum, asset) => sum + asset.download_count, 0);
     const buttons = el('div', {className: 'row'});
-    if (!isOfficial && file) buttons.append(el('button', {type: 'button', className: 'outline', textContent: 'اجعلها النسخة الرسمية', onclick: event => makeOfficial(release, event.target)}));
-    if (file && file.browser_download_url.startsWith('https://github.com/')) buttons.append(el('a', {href: file.browser_download_url, textContent: 'تنزيل', rel: 'noopener noreferrer'}));
+    if (!release.official && release.url) buttons.append(el('button', {type: 'button', className: 'outline', textContent: 'اجعلها النسخة الرسمية', onclick: event => makeOfficial(release, event.target)}));
+    if (release.url.startsWith('https://github.com/')) buttons.append(el('a', {href: release.url, textContent: 'تنزيل', rel: 'noopener noreferrer'}));
     const card = el('article', {},
-      el('div', {className: 'row'}, el('span', {className: 'version-name', dir: 'ltr', textContent: release.tag_name.replace(/^v/, '')}),
-        el('span', {className: 'state ' + (isOfficial ? 'live' : ''), textContent: isOfficial ? 'الرسمية عند الزبائن' : release.prerelease ? 'تجريبية' : 'سابقة'})),
-      el('div', {className: 'facts'}, el('span', {textContent: when(release.published_at)}), el('span', {textContent: `مرات التنزيل: ${downloads}`})), buttons);
-    if (isOfficial) card.style.setProperty('--c', 'var(--good)');
+      el('div', {className: 'row'}, el('span', {className: 'version-name', dir: 'ltr', textContent: release.name}),
+        el('span', {className: 'state ' + (release.official ? 'live' : ''), textContent: release.official ? 'الرسمية عند الزبائن' : release.test ? 'تجريبية' : 'سابقة'})),
+      el('div', {className: 'facts'}, el('span', {textContent: when(release.date)}), el('span', {textContent: `مرات التنزيل: ${release.downloads}`})), buttons);
+    if (release.official) card.style.setProperty('--c', 'var(--good)');
     return card;
   }));
   if (!list.length) $('version-list').append(el('p', {className: 'empty', textContent: 'لا توجد نسخ منشورة بعد.'}));
 }
 async function makeOfficial(release, button) {
-  const name = release.tag_name.replace(/^v/, '');
+  const name = release.name;
   if (!confirm(`ستصبح ${name} النسخة الرسمية، وستعرض أجهزة الزبائن الأقدم منها التحديث إليها. هل جرّبتها على تلفاز وتريد المتابعة؟`)) return;
   button.disabled = true; busy = true; say('version-status', 'جارٍ النشر…');
   let failure = '';
-  try { await api(`/repos/${OWNER}/${REPO}/releases/${release.id}`, {method: 'PATCH', body: JSON.stringify({prerelease: false, make_latest: 'true'})}); }
+  try { await server('POST', `/releases/${release.id}/official`); }
   catch (error) { failure = explain(error); }
   busy = false; button.disabled = false;
   if (failure) { say('version-status', failure, 'bad'); return; }
@@ -405,20 +399,19 @@ async function openHistory(key) {
   say('history-status', 'جارٍ التحميل…');
   $('history').showModal();
   try {
-    const list = await api(`/repos/${OWNER}/${REPO}/commits?sha=main&per_page=15&path=${FILES[key]}`);
+    const list = await server('GET', '/history/' + key);
     $('history-list').replaceChildren(...list.map((entry, i) => el('button', {type: 'button', onclick: () => restore(key, entry)},
-      when(entry.commit.author.date), el('span', {textContent: i ? 'استرجاع' : 'المنشور الآن'}))));
+      el('div', {}, when(entry.date), el('small', {textContent: entry.user})), el('span', {textContent: i ? 'استرجاع' : 'المنشور الآن'}))));
     say('history-status', list.length ? '' : 'لم يُنشر شيء بعد.');
   } catch (error) { say('history-status', explain(error), 'bad'); }
 }
 async function restore(key, entry) {
   say('history-status', 'جارٍ التحميل…');
   try {
-    const file = await api(filePath(FILES[key]) + '?ref=' + encodeURIComponent(entry.sha));
-    docs[key].draft = codecs[key].read(JSON.parse(new TextDecoder().decode(fromBase64(file.content))));
+    docs[key].draft = codecs[key].read((await server('GET', `/file/${key}?ref=${encodeURIComponent(entry.ref)}`)).data);
     $('history').close();
     render();
-    announce(dirty(key) ? `وُضعت نسخة ${when(entry.commit.author.date)}. اضغط «نشر» لاعتمادها.` : '');
+    announce(dirty(key) ? `وُضعت نسخة ${when(entry.date)}. اضغط «نشر» لاعتمادها.` : '');
   } catch (error) { say('history-status', explain(error), 'bad'); }
 }
 document.querySelectorAll('[data-history]').forEach(button => button.addEventListener('click', () => openHistory(button.dataset.history)));
@@ -475,63 +468,151 @@ async function working(form, task) {
   controls.forEach(c => { c.disabled = true; });
   say('gate-status', 'جارٍ التحقق…');
   try { await task(); say('gate-status', ''); form.reset(); }
-  catch (error) { say('gate-status', error.name === 'OperationError' ? 'اسم المستخدم أو كلمة السر غير صحيحة.' : explain(error), 'bad'); }
+  catch (error) { say('gate-status', explain(error), 'bad'); }
   finally { controls.forEach(c => { c.disabled = false; }); }
 }
 $('login').addEventListener('submit', event => {
   event.preventDefault();
-  const user = $('user').value, password = $('password').value;
+  const name = $('user').value, password = $('password').value;
   working($('login'), async () => {
-    const secret = await openToken(user, password);
-    try { await enter(secret); }
-    catch (error) {
-      if (error.status !== 401) throw error;
-      renewal = {user, password};
-      setTimeout(() => showGate('كلمة السر صحيحة، لكن الربط مع GitHub انتهى. اربطه مرة واحدة وستبقى كلمة السر نفسها.', 'bad', 'setup'));
-    }
+    const secret = oldLogin && await openOldLogin(name, password);
+    const key = await passwordKey(name, password);
+    const answer = secret ? await server('POST', '/link', {name, key, token: secret}) : await server('POST', '/login', {name, key});
+    oldLogin = null;
+    renewal = answer.user.owner ? {name, key} : null;
+    await enter(answer);
   });
 });
 $('setup').addEventListener('submit', event => {
   event.preventDefault();
-  const secret = $('token').value.trim();
-  if (!secret.startsWith('github_pat_')) { say('gate-status', 'استخدم رمزًا من نوع Fine-grained يبدأ بـ github_pat_ لأنه محصور بمستودع واحد.', 'bad'); return; }
+  const secret = $('token').value.trim(), name = $('setup-user').value, password = $('setup-pass').value;
+  const issue = !secret.startsWith('github_pat_') ? 'استخدم رمزًا من نوع Fine-grained يبدأ بـ github_pat_ لأنه محصور بمستودع واحد.' : renewal ? '' : weak(name, password);
+  if (issue) { say('gate-status', issue, 'bad'); return; }
   working($('setup'), async () => {
-    await enter(secret);
-    const keep = renewal;
-    renewal = null;
-    if (!keep) { openPage('account'); return; }
-    try { await saveAccount(keep.user, keep.password); }
-    catch (error) { openPage('account'); say('account-status', explain(error), 'bad'); }
+    const identity = renewal || {name, key: await passwordKey(name, password)};
+    session = null;
+    const answer = await server('POST', '/link', {...identity, token: secret});
+    oldLogin = null; renewal = identity;
+    await enter(answer);
   });
 });
-$('relink').addEventListener('click', () => { renewal = null; showGate('اربط اللوحة من جديد ثم اختر كلمة سر جديدة.', '', 'setup'); });
-$('suggest').addEventListener('click', () => {
+$('relink').addEventListener('click', () => { renewal = null; showGate('إن كنت مستخدمًا أضافك صاحب اللوحة، فاطلب منه كلمة سر جديدة. الخطوات التالية لصاحب اللوحة وحده.', '', 'setup'); });
+function strongPassword() {
   const letters = 'abcdefghjkmnpqrstuvwxyz23456789', pick = () => {   // no look-alikes such as l and 1
     for (;;) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 248) return letters[n % 31]; }
   };
-  const password = Array.from({length: 4}, () => Array.from({length: 5}, pick).join('')).join('-');
-  for (const id of ['new-pass', 'new-again']) { $(id).type = 'text'; $(id).value = password; }
-  say('account-status', 'احفظ كلمة السر هذه في مكان آمن قبل الضغط على «حفظ».');
-});
+  return Array.from({length: 4}, () => Array.from({length: 4}, pick).join('')).join('-');
+}
+function weak(name, password) {
+  return name.trim().length < 3 ? REASONS.name
+    : [...password].length < MIN_PASSWORD ? `كلمة السر قصيرة: ${[...password].length} من ${MIN_PASSWORD} حرفًا.`
+    : new Set(password).size < 6 || /^\d+$/.test(password) || password.toLowerCase().includes(userId(name)) ? 'كلمة السر سهلة التخمين. نوّع الأحرف ولا تضع فيها اسم المستخدم.' : '';
+}
 $('account-form').addEventListener('submit', async event => {
   event.preventDefault();
-  const user = $('new-user').value.trim(), password = $('new-pass').value;
-  const issue = user.length < 3 ? 'اسم المستخدم قصير.'
-    : password !== $('new-again').value ? 'كلمتا السر غير متطابقتين.'
-    : [...password].length < MIN_PASSWORD ? `كلمة السر قصيرة: ${[...password].length} من ${MIN_PASSWORD} حرفًا.`
-    : new Set(password).size < 8 || /^\d+$/.test(password) || password.toLowerCase().includes(user.toLowerCase()) ? 'كلمة السر سهلة التخمين. نوّع الأحرف ولا تضع فيها اسم المستخدم.' : '';
+  const password = $('new-pass').value, issue = password !== $('new-again').value ? 'كلمتا السر غير متطابقتين.' : weak(me.name, password);
   if (issue) { say('account-status', issue, 'bad'); return; }
   const button = $('account-form').querySelector('[type=submit]');
   button.disabled = true; busy = true; say('account-status', 'جارٍ الحفظ…');
   try {
-    await saveAccount(user, password);
+    const key = await passwordKey(me.name, password);
+    await server('POST', '/password', {current: await passwordKey(me.name, $('old-pass').value), key});
+    if (renewal) renewal.key = key;
     $('account-form').reset();
-    for (const id of ['new-pass', 'new-again']) $(id).type = 'password';
-    openPage('account');
-    say('account-status', 'تم. تدخل بهما من أي جهاز، وقد تحتاج الأجهزة الأخرى إلى 5 دقائق.', 'good');
-  } catch (error) { say('account-status', explain(error), 'bad'); }
+    say('account-status', 'تغيّرت كلمة السر، وخرجت أجهزتك الأخرى.', 'good');
+  } catch (error) { say('account-status', error.code === 'password' ? 'كلمة السر الحالية غير صحيحة.' : explain(error), 'bad'); }
   busy = false; button.disabled = false;
 });
+
+/* ---------- users ---------- */
+function rightBoxes(rights, onchange) {
+  return el('div', {className: 'rights'}, ...Object.entries(RIGHTS).map(([value, label]) => {
+    const box = el('input', {type: 'checkbox', value, checked: rights.includes(value)});
+    if (onchange) box.addEventListener('change', onchange);
+    return el('label', {}, box, el('span', {textContent: label}));
+  }));
+}
+const chosen = node => [...node.querySelectorAll('.rights input:checked')].map(box => box.value);
+const ACTIONS = {
+  ads: () => 'نشر تعديلات الشريط', apps: () => 'نشر تعديلات المتجر', upload: d => `رفع الملف ${d}`, official: d => `جعل ${d} النسخة الرسمية`,
+  'user-add': d => `أضاف المستخدم ${d}`, 'user-edit': d => `عدّل صلاحيات ${d}`, 'user-password': d => `غيّر كلمة سر ${d}`, 'user-delete': d => `حذف المستخدم ${d}`,
+  password: () => 'غيّر كلمة سره', link: () => 'ربط اللوحة بـ GitHub'
+};
+async function userAction(task, done) {
+  if (busy) return;
+  busy = true; say('user-status', 'جارٍ الحفظ…');
+  let result = [done, 'good'];
+  try { await task(); } catch (error) { result = [explain(error), 'bad']; }
+  busy = false;
+  if (session) { await loadUsers(); say('user-status', ...result); }
+}
+async function loadUsers() {
+  if (!$('user-list').childElementCount) say('user-status', 'جارٍ التحميل…');
+  try {
+    const {users, log, expires} = await server('GET', '/users');
+    $('user-list').replaceChildren(...users.map(userCard));
+    $('log').replaceChildren(...log.map(entry => el('li', {}, el('span', {}, el('b', {}, el('bdi', {textContent: entry.user})), ' ', (ACTIONS[entry.action] || (() => entry.action))('\u2068' + entry.detail + '\u2069')), el('small', {textContent: when(entry.time)}))));
+    const days = expires ? Math.ceil((new Date(expires.replace(' UTC', 'Z').replace(' ', 'T')) - Date.now()) / 86400000) : NaN;
+    $('expiry').hidden = !(days <= 30);
+    $('expiry').firstElementChild.textContent = days > 0 ? `الربط مع GitHub ينتهي بعد ${days} يومًا.` : '';
+    say('user-status', '');
+  } catch (error) { say('user-status', explain(error), 'bad'); }
+}
+function userCard(user) {
+  const seen = el('small', {textContent: user.seen ? 'آخر دخول: ' + when(user.seen) : 'لم يدخل بعد'});
+  const head = el('span', {className: 'person state'}, el('b', {dir: 'auto', textContent: user.name}), seen);
+  if (user.owner) {
+    const card = el('article', {}, el('div', {className: 'row'}, head, el('span', {className: 'state live', textContent: 'صاحب اللوحة'})));
+    card.style.setProperty('--c', 'var(--signal)');
+    return card;
+  }
+  const on = el('input', {type: 'checkbox', checked: user.enabled}), path = '/users/' + encodeURIComponent(user.name);
+  on.setAttribute('aria-label', 'تفعيل ' + user.name);
+  const card = el('article', {className: user.enabled ? '' : 'off'});
+  const save = done => userAction(() => server('PUT', path, {rights: chosen(card), enabled: on.checked}), done);
+  on.addEventListener('change', () => save(on.checked ? `فُعّل حساب ${user.name}.` : `أُوقف حساب ${user.name} وخرج من كل أجهزته.`));
+  card.append(
+    el('div', {className: 'row'}, on, head),
+    el('fieldset', {}, el('legend', {textContent: 'يستطيع تعديل'}), rightBoxes(user.rights, () => save(`تغيّرت صلاحيات ${user.name}.`))),
+    el('div', {className: 'row'},
+      el('button', {type: 'button', textContent: 'كلمة سر جديدة', onclick: () => {
+        if (!confirm(`ستتوقف كلمة سر ${user.name} الحالية وتظهر لك كلمة جديدة لترسلها له. هل تتابع؟`)) return;
+        const password = strongPassword();
+        userAction(async () => {
+          await server('PUT', path, {rights: chosen(card), enabled: on.checked, key: await passwordKey(user.name, password)});
+          showLogin(user.name, password);
+        }, `تغيّرت كلمة سر ${user.name}.`);
+      }}),
+      el('button', {type: 'button', className: 'danger', textContent: 'حذف', onclick: () => {
+        if (confirm(`سيُحذف ${user.name} ولن يستطيع الدخول. هل تتابع؟`)) userAction(() => server('DELETE', path), `حُذف ${user.name}.`);
+      }})));
+  return card;
+}
+// Shown once: the server keeps no readable copy of a password.
+function showLogin(name, password) {
+  $('login-text').textContent = `لوحة Electro-Sat\n${location.origin + location.pathname}\nاسم المستخدم: ${name}\nكلمة السر: ${password}`;
+  $('new-login').hidden = false;
+  $('copy-login').textContent = 'نسخ';
+  $('new-login').scrollIntoView({block: 'nearest'});
+}
+$('copy-login').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('login-text').textContent); $('copy-login').textContent = 'نُسخ'; }
+  catch (_) { getSelection().selectAllChildren($('login-text')); }
+});
+$('hide-login').addEventListener('click', () => { $('new-login').hidden = true; $('login-text').textContent = ''; });
+$('add-rights').append(rightBoxes(['ads']));
+$('suggest').addEventListener('click', () => { $('add-pass').value = strongPassword(); });
+$('add-user').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = $('add-name').value.trim(), password = $('add-pass').value, rights = chosen($('add-user')), issue = weak(name, password) || (rights.length ? '' : 'اختر قسمًا واحدًا على الأقل.');
+  if (issue) { say('user-status', issue, 'bad'); return; }
+  userAction(async () => {
+    await server('POST', '/users', {name, rights, key: await passwordKey(name, password)});
+    showLogin(name, password);
+    $('add-name').value = $('add-pass').value = '';
+  }, `أُضيف ${name}. أرسل له بيانات الدخول.`);
+});
+$('renew').addEventListener('click', () => showGate('أنشئ رمزًا جديدًا والصقه هنا. لا يتغيّر شيء آخر.', '', 'setup'));
 $('reveal').addEventListener('click', () => {
   const show = $('password').type === 'password';
   $('password').type = show ? 'text' : 'password';
@@ -551,10 +632,7 @@ $('publish').addEventListener('click', async () => {
   try {
     for (const key of keys) {
       const doc = docs[key], body = pretty(codecs[key].write(doc.draft));
-      const saved = await api(filePath(FILES[key]), {method: 'PUT', body: JSON.stringify({
-        message: 'Update ' + FILES[key] + ' from dashboard', branch: 'main', sha: doc.sha, content: toBase64(encoder.encode(body))
-      })});
-      doc.sha = saved.content.sha; doc.saved = body;
+      doc.sha = (await server('PUT', '/file/' + key, {sha: doc.sha, data: JSON.parse(body)})).sha; doc.saved = body;
     }
   } catch (error) { result = [explain(error), 'bad']; }
   busy = false; announce(...result);
@@ -562,7 +640,7 @@ $('publish').addEventListener('click', async () => {
 async function reloadAll() {
   busy = true; announce('جارٍ التحميل…');
   let failure = '';
-  try { for (const key of Object.keys(FILES)) await load(key); lastLoad = Date.now(); render(); } catch (error) { failure = explain(error); }
+  try { for (const key of Object.keys(FILES)) if (allowed(key)) await load(key); lastLoad = Date.now(); render(); } catch (error) { failure = explain(error); }
   busy = false; announce(failure, 'bad');
 }
 $('discard').addEventListener('click', () => {
@@ -570,7 +648,7 @@ $('discard').addEventListener('click', () => {
 });
 // Coming back to an open page shows what another device published meanwhile.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && token && !busy && !changed().length && Date.now() - lastLoad > 60000) reloadAll();
+  if (!document.hidden && session && !busy && !changed().length && Date.now() - lastLoad > 60000) reloadAll();
 });
 $('reload-versions').addEventListener('click', loadVersions);
 $('active').addEventListener('change', event => { docs.ads.draft.active = event.target.checked; renderAds(); edited(); });
@@ -587,12 +665,20 @@ for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, (
 tickClock();
 setInterval(() => {
   tickClock();
-  if (token && !busy && Date.now() - lastUse > LOCK_AFTER) lock('قُفلت اللوحة لعدم الاستخدام. تعديلاتك ما زالت هنا.');
+  if (session && !$('app').hidden && !busy && Date.now() - lastUse > LOCK_AFTER) lock('قُفلت اللوحة لعدم الاستخدام. تعديلاتك ما زالت هنا.');
 }, 10000);
 window.addEventListener('beforeunload', event => { if (busy || changed().length) event.preventDefault(); });
 
-localStorage.removeItem('electro-sat-dashboard-vault');   // left by the first version of this page
 $('token-link').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
   name: 'Electro-Sat Dashboard', description: 'Edit announcements and apps for ' + REPO, target_name: OWNER, expires_in: '366', contents: 'write'
 });
-readAccount().then(() => showGate(), () => showGate('تعذر الاتصال بـ GitHub. تحقق من الإنترنت ثم أعد تحميل الصفحة.', 'bad', 'login'));
+(async () => {
+  try {
+    const {linked} = await server('GET', '/status');
+    if (!linked) {
+      const response = await fetch(`https://raw.githubusercontent.com/${OWNER}/${REPO}/main/login.json?time=${Date.now()}`, {cache: 'no-store', credentials: 'omit'});
+      if (response.ok) oldLogin = await response.json();
+    }
+    showGate('', '', linked || oldLogin ? 'login' : 'setup');
+  } catch (error) { showGate(explain(error), 'bad'); }
+})();
