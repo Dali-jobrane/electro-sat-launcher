@@ -1,5 +1,25 @@
 {
   "enabled": true,
   "label": "WELCOME",
-  "message": "Welcome to Electro-Sat! Enjoy a smooth and easy entertainment experience."
+  "message": "Welcome to Electro-Sat! Enjoy a smooth and easy entertainment experience.",
+  "version": 2,
+  "active": true,
+  "style": {
+    "size": "small",
+    "speed": "normal"
+  },
+  "items": [
+    {
+      "enabled": true,
+      "label": "WELCOME",
+      "message": "Welcome to Electro-Sat! Enjoy a smooth and easy entertainment experience.",
+      "color": "gold"
+    },
+    {
+      "enabled": true,
+      "label": "OFFERS",
+      "message": "test",
+      "color": "red"
+    }
+  ]
 }
