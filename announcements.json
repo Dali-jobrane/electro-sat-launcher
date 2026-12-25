@@ -14,6 +14,12 @@
       "label": "OFFERS",
       "message": "fahfgkjasgofhsahk",
       "color": "red"
+    },
+    {
+      "enabled": true,
+      "label": "dali",
+      "message": "win",
+      "color": "green"
     }
   ]
 }
