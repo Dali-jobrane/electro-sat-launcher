@@ -3,7 +3,13 @@
     {
       "type": "whatsapp",
       "label": "",
-      "value": "+216 21 073 516",
+      "value": "+216 29 650 190",
+      "enabled": true
+    },
+    {
+      "type": "facebook",
+      "label": "",
+      "value": "https://www.facebook.com/share/1A6xzbjX5s/",
       "enabled": true
     }
   ]
