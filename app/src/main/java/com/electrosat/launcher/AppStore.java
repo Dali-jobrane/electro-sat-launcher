@@ -12,6 +12,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -58,7 +59,7 @@ final class AppStore {
     private static final long REFRESH_MS = 60000L;
     private static final long POLL_MS = 700L;
 
-    private enum Status { AVAILABLE, UPDATE, DOWNLOADING, CHECKING, READY, INSTALLED }
+    private enum Status { AVAILABLE, UPDATE, SEARCHING, DOWNLOADING, CHECKING, READY, INSTALLED }
 
     private static final class Row {
         AppCatalog.Entry entry;
@@ -76,9 +77,12 @@ final class AppStore {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final ExecutorService files = Executors.newSingleThreadExecutor();
+    private final ExecutorService links = Executors.newCachedThreadPool();
     private final Map<String, Bitmap> icons = new HashMap<>();
     private final Set<String> iconRequests = new HashSet<>();
     private final Set<String> checking = new HashSet<>();
+    /** Apps whose link is being followed, each with its current attempt. */
+    private final Map<String, Object> searching = new HashMap<>();
     private final List<Row> rows = new ArrayList<>();
     private final Runnable fetch = this::fetchCatalog;
     private final Runnable poll = this::refreshRows;
@@ -89,6 +93,8 @@ final class AppStore {
     private String shownCatalog;
     private boolean loadFailed;
     private String installWhenReady;
+    private PageDownload page;
+    private AppCatalog.Entry pageApp;
     private LinearLayout list;
     private boolean open;
     private boolean resumed = true;
@@ -118,6 +124,7 @@ final class AppStore {
                 open = false;
                 installWhenReady = null;
                 stopTimers();
+                stopSearching();
             }
         });
         open = true;
@@ -143,6 +150,15 @@ final class AppStore {
         stopTimers();
         network.shutdownNow();
         files.shutdown();
+        stopSearching();
+        links.shutdownNow();
+    }
+
+    private void stopSearching() {
+        searching.clear();
+        if (page != null) page.cancel();
+        page = null;
+        pageApp = null;
     }
 
     private void stopTimers() {
@@ -282,7 +298,7 @@ final class AppStore {
         boolean busy = false;
         for (Row row : rows) {
             Status status = bind(row);
-            busy |= status == Status.DOWNLOADING || status == Status.CHECKING;
+            busy |= status == Status.SEARCHING || status == Status.DOWNLOADING || status == Status.CHECKING;
         }
         if (busy && resumed) handler.postDelayed(poll, POLL_MS);
     }
@@ -299,7 +315,11 @@ final class AppStore {
                 : status == Status.UPDATE ? (version + " is available") : about;
 
         long id = saved.optLong("id", -1L);
-        if (id >= 0) {
+        if (searching.containsKey(entry.name)) {
+            status = Status.SEARCHING;
+            button = "…";
+            detail = "Finding the app file · Hold OK to cancel";
+        } else if (id >= 0) {
             try (Cursor cursor = downloads == null ? null : downloads.query(new DownloadManager.Query().setFilterById(id))) {
                 int code = cursor != null && cursor.moveToFirst()
                         ? cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) : -1;
@@ -338,7 +358,7 @@ final class AppStore {
             } catch (RuntimeException e) { detail = "Couldn't read the download status"; }
         }
         String error = saved(entry).optString("error");
-        if (!error.isEmpty() && saved(entry).optLong("id", -1L) < 0) detail = error;
+        if (!error.isEmpty() && status != Status.SEARCHING && saved(entry).optLong("id", -1L) < 0) detail = error;
 
         row.detail.setText(detail);
         row.detail.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
@@ -407,25 +427,81 @@ final class AppStore {
     }
 
     private boolean cancel(Row row) {
+        if (searching.containsKey(row.entry.name)) {
+            if (pageApp != null && pageApp.name.equals(row.entry.name)) {
+                page.cancel();
+                page = null;
+                pageApp = null;
+            }
+            stopSearch(row.entry, null);
+            return true;
+        }
         if (saved(row.entry).optLong("id", -1L) < 0) return false;
         forget(row.entry, true);
         refreshRows();
         return true;
     }
 
+    /** Finds the file first, because a link may be a page that starts the download by itself. */
     private void startDownload(AppCatalog.Entry entry) {
+        if (files.isShutdown() || searching.containsKey(entry.name)) return;
+        final Object search = new Object();
+        searching.put(entry.name, search);
+        put(entry, "error", null);
+        installWhenReady = entry.name;
+        refreshRows();
+        links.execute(() -> {
+            LinkResolver.Result found = null;
+            boolean unreachable = false;
+            try { found = new LinkResolver(true).resolve(entry.apkUrl); }
+            catch (IOException | RuntimeException e) { unreachable = true; }
+            final LinkResolver.Result result = found;
+            final boolean failed = unreachable;
+            handler.post(() -> {
+                if (searching.get(entry.name) != search) return;
+                if (result != null) { enqueue(entry, result, LinkResolver.USER_AGENT); return; }
+                if (failed && !online()) { stopSearch(entry, "Couldn't open the link. Check the internet connection."); return; }
+                if (page != null) page.cancel();
+                if (pageApp != null && !pageApp.name.equals(entry.name)) stopSearch(pageApp, "Download stopped. Select to try again.");
+                pageApp = entry;
+                page = new PageDownload(host, entry.apkUrl, (file, userAgent) -> {
+                    page = null;
+                    pageApp = null;
+                    if (searching.get(entry.name) != search) return;
+                    if (file != null) enqueue(entry, file, userAgent);
+                    else stopSearch(entry, "No Android app was found at this link");
+                });
+            });
+        });
+    }
+
+    private void stopSearch(AppCatalog.Entry entry, String error) {
+        searching.remove(entry.name);
+        if (error != null) put(entry, "error", error);
+        refreshRows();
+    }
+
+    private boolean online() {
+        ConnectivityManager manager = (ConnectivityManager) host.getSystemService(Context.CONNECTIVITY_SERVICE);
+        return manager != null && manager.getActiveNetwork() != null;
+    }
+
+    private void enqueue(AppCatalog.Entry entry, LinkResolver.Result source, String userAgent) {
+        searching.remove(entry.name);
         try {
             String file = "store-" + System.currentTimeMillis() + ".apk";
-            long id = downloads.enqueue(new DownloadManager.Request(Uri.parse(entry.apkUrl))
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(source.url))
                     .setTitle(entry.name)
                     .setMimeType("application/vnd.android.package-archive")
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-                    .setDestinationInExternalFilesDir(host, Environment.DIRECTORY_DOWNLOADS, file));
-            put(entry, "error", null);
+                    .setDestinationInExternalFilesDir(host, Environment.DIRECTORY_DOWNLOADS, file);
+            if (userAgent != null) request.addRequestHeader("User-Agent", userAgent);
+            if (source.referer != null) request.addRequestHeader("Referer", source.referer);
+            if (source.cookies != null) request.addRequestHeader("Cookie", source.cookies);
+            long id = downloads.enqueue(request);
             put(entry, "file", file);
             put(entry, "downloadedVersion", entry.version);
             put(entry, "id", id);
-            installWhenReady = entry.name;
         } catch (RuntimeException e) { host.toast("Could not start the download"); }
         refreshRows();
     }

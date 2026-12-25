@@ -255,7 +255,7 @@ function renderApps() {
       el('button', {type: 'button', textContent: '↓', ariaLabel: 'تأخير التطبيق', disabled: i === apps.length - 1, onclick: () => move(apps, i, i + 1, renderApps)}),
       el('button', {type: 'button', className: 'danger', textContent: 'حذف', onclick: () => { apps.splice(i, 1); renderApps(); edited(); }})),
     text('الاسم', app, 'name', {maxLength: 80, dir: 'auto'}),
-    text('رابط تنزيل APK', app, 'apkUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}),
+    text('رابط التنزيل', app, 'apkUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}),
     el('details', {open: !!(app.version || app.description || app.iconUrl)}, el('summary', {textContent: 'خيارات إضافية'}),
       el('div', {className: 'fields'},
         text('الإصدار: غيّره عند رفع نسخة أحدث ليظهر زر التحديث', app, 'version', {maxLength: 32, dir: 'ltr', placeholder: '1.0.0'}),
