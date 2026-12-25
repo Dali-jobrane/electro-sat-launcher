@@ -8,12 +8,5 @@
     "size": "small",
     "speed": "normal"
   },
-  "items": [
-    {
-      "enabled": false,
-      "label": "OFFERS",
-      "message": "",
-      "color": "gold"
-    }
-  ]
+  "items": []
 }
