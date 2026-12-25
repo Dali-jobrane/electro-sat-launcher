@@ -1,7 +1,7 @@
 {
   "enabled": true,
   "label": "OFFERS",
-  "message": "test1",
+  "message": "test222",
   "version": 2,
   "active": true,
   "style": {
@@ -12,8 +12,8 @@
     {
       "enabled": true,
       "label": "OFFERS",
-      "message": "test1",
-      "color": "blue"
+      "message": "test222",
+      "color": "red"
     }
   ]
 }
