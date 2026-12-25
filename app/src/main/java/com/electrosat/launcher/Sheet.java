@@ -15,6 +15,7 @@ final class Sheet extends Layer {
     private final String title;
     private final LinearLayout rows;
     private View first;
+    private String note;
 
     Sheet(ElectroSatActivity host, String title, Drawable image) {
         super(host);
@@ -24,6 +25,12 @@ final class Sheet extends Layer {
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(Ui.u(20), Ui.u(6), Ui.u(20), Ui.u(24));
         rows.setClipToPadding(false);
+    }
+
+    /** A few words between the title and the choices. */
+    Sheet explain(String text) {
+        note = text;
+        return this;
     }
 
     Sheet add(int icon, String label, boolean selected, Runnable action) {
@@ -72,6 +79,12 @@ final class Sheet extends Layer {
         name.setMaxLines(2);
         head.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
         panel.addView(head);
+        if (note != null) {
+            TextView about = Ui.text(host, note, 15, Ui.SOFT, false);
+            about.setLineSpacing(0f, 1.25f);
+            about.setPadding(Ui.u(24), 0, Ui.u(24), Ui.u(10));
+            panel.addView(about);
+        }
         ScrollView scroll = new ScrollView(host);
         scroll.setFocusable(false);
         scroll.setVerticalScrollBarEnabled(false);

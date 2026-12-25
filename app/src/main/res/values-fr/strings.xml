@@ -50,6 +50,12 @@
     <string name="default_yes">Activé</string>
     <string name="default_no">Appuyez sur OK pour activer</string>
     <string name="default_info">Afficher cet écran au démarrage ou avec la touche Accueil</string>
+    <string name="home_ask">Écran d’accueil</string>
+    <string name="home_ask_title">Démarrer sur Electro-Sat ?</string>
+    <string name="home_ask_text">Il s’ouvre à l’allumage de la TV et avec le bouton Accueil. Vous pouvez revenir en arrière à tout moment.</string>
+    <string name="home_ask_yes">Activer</string>
+    <string name="home_ask_later">Plus tard</string>
+    <string name="home_blocked">Cette TV ne permet pas de changer d’écran d’accueil. Ouvrez Electro-Sat comme une application ordinaire.</string>
     <string name="updates">Mise à jour d’Electro-Sat</string>
     <string name="version">Version %1$s</string>
     <string name="check_update">Vérifier</string>

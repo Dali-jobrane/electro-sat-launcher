@@ -22,7 +22,7 @@ final class SettingsPage extends Page {
     @Override void fill() {
         language = row(R.drawable.ic_language, host.getString(R.string.language), null, host::chooseLanguage);
         tv = row(R.drawable.ic_tv, host.getString(R.string.tv_app), null, host::pickTvApp);
-        home = row(R.drawable.ic_home, host.getString(R.string.default_home), host.getString(R.string.default_info), host::openHomeSettings);
+        home = row(R.drawable.ic_home, host.getString(R.string.default_home), host.getString(R.string.default_info), host::becomeHome);
         update = row(R.drawable.ic_update, host.getString(R.string.updates), host.getString(R.string.version, host.updater().installedVersion()), host.updater()::act);
         updateRow = body.getChildAt(body.getChildCount() - 1);
         refresh();

@@ -44,6 +44,9 @@ final class Home extends FrameLayout {
     private View tvSettings;
     private View updatePlace;
     private View contactPlace;
+    private View homePlace;
+    private boolean updateShown;
+    private boolean homeWanted;
     private AppInfo moving;
     private String focusedKey = TV;
 
@@ -202,6 +205,11 @@ final class Home extends FrameLayout {
     private void buildPlaces() {
         updatePlace = place(R.drawable.ic_update, "", R.string.update_ready_info, host::openUpdate);
         updatePlace.setVisibility(GONE);
+        homePlace = place(R.drawable.ic_home, host.getString(R.string.home_ask), R.string.home_ask_text, host::becomeHome);
+        homePlace.setBackground(Ui.shape(Ui.SIGNAL, 20));
+        ((ImageView) ((ViewGroup) homePlace).getChildAt(0)).setColorFilter(Ui.ON_SIGNAL);
+        ((TextView) ((ViewGroup) homePlace).getChildAt(1)).setTextColor(Ui.ON_SIGNAL);
+        homePlace.setVisibility(GONE);
         place(R.drawable.ic_apps, host.getString(R.string.all_apps), R.string.all_apps_info, host::openApps);
         place(R.drawable.ic_store, host.getString(R.string.store), R.string.store_info, host::openStore);
         place(R.drawable.ic_settings, host.getString(R.string.settings), R.string.settings_info, host::openSettings);
@@ -245,6 +253,20 @@ final class Home extends FrameLayout {
         if (shown) ((TextView) ((ViewGroup) updatePlace).getChildAt(1)).setText(host.getString(R.string.update_ready, version));
         if (!shown && updatePlace.hasFocus()) focusFirst();
         updatePlace.setVisibility(shown ? VISIBLE : GONE);
+        updateShown = shown;
+        arrangeHomePlace();
+    }
+
+    /** Offered while another launcher opens with the TV. */
+    void showBecomeHome(boolean wanted) {
+        homeWanted = wanted;
+        arrangeHomePlace();
+    }
+
+    private void arrangeHomePlace() {
+        boolean shown = homeWanted && !updateShown; // The row has no room for both.
+        if (!shown && homePlace.hasFocus()) focusFirst();
+        homePlace.setVisibility(shown ? VISIBLE : GONE);
     }
 
     /* ---------- the row of apps ---------- */

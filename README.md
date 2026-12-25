@@ -11,6 +11,7 @@ Build with `gradlew.bat assembleRelease`. The APK is written to `app/build/outpu
 - `Home` is the home screen, `Stage` its background. `Layers` stacks full pages (`AppsPage`, `StorePage`, `SettingsPage`, `ContactPage`) and side sheets (`Sheet`) over it.
 - `AppLibrary` reads the installed apps and keeps the favourites. `QUERY_ALL_PACKAGES` is needed to list them all.
 - `StoreEngine`, `LinkResolver` and `PageDownload` take an app from a link to installed. `LiveRepo` reads the dashboard's files within seconds.
+- While another launcher is the default, the home screen offers **Set as home screen**, and asks once in a side panel. `becomeHome` uses Android's own dialog on Android 10 and later and the settings before that; a TV that has neither is told so once and the button goes away.
 - `Updater` looks for a new release twice a day and shows it on the home screen. It installs only when asked.
 - All words are in `res/values`, `res/values-ar` and `res/values-fr`. Add each new one to all three.
 - `ContactPage` shows the contacts from `contact.json`, each with a QR code that `QrCode` draws. `LiveFile` follows that file and `announcements.json`.
@@ -34,6 +35,10 @@ Publish each APK as a GitHub Release named `v` plus its version, with the asset 
 - After changing `server/worker.js`, deploy it to the Worker again; `update-github.bat` does not do that.
 
 One **نشر** button publishes everything that changed, **السجل** brings back an earlier publication, and an APK of up to 30 MB can be uploaded into `apps/`.
+
+## Public address
+
+https://electro-sat.pages.dev is the public site and `/app` on it is the newest official APK. It is the free Cloudflare Pages project `electro-sat`, which holds only `server/site.js`, uploaded as `_worker.js`; `update-github.bat` does not do that. The page itself is in the repository `Dali-jobrane/electro-sat`.
 
 ## announcements.json
 

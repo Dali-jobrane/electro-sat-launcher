@@ -1,13 +1,18 @@
 package com.electrosat.launcher;
 
+import android.annotation.TargetApi;
 import android.app.Activity;
+import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.View;
@@ -18,6 +23,9 @@ import java.util.List;
 /** The launcher. It owns the parts and decides which one the remote is talking to. */
 public final class ElectroSatActivity extends Activity {
     private static final String REPO = "Dali-jobrane/electro-sat-launcher";
+    private static final int ASK_HOME = 1;
+    private static final String HOME_ASKED = "home_asked";
+    private static final String HOME_BLOCKED = "home_blocked";
     /** Set while the screen is rebuilt in another language, to come back to the same place. */
     private static boolean returnToSettings;
 
@@ -31,6 +39,7 @@ public final class ElectroSatActivity extends Activity {
     private DeviceStatus device;
     private Toast message;
     private int releasedKey = -1;
+    private long askedAt;
 
     @Override protected void attachBaseContext(Context base) { super.attachBaseContext(Language.wrap(base)); }
 
@@ -75,6 +84,7 @@ public final class ElectroSatActivity extends Activity {
         store.onResume();
         updater.onResume();
         for (Layer layer : layers.all()) layer.onResume();
+        checkDefaultHome();
     }
 
     @Override protected void onPause() {
@@ -211,7 +221,67 @@ public final class ElectroSatActivity extends Activity {
 
     void openTvSettings() { start(new Intent(Settings.ACTION_SETTINGS)); }
 
-    void openHomeSettings() { start(new Intent(Settings.ACTION_HOME_SETTINGS)); }
+    /* ---------- being the TV's home screen ---------- */
+
+    /** The button stays on the home screen until this is done. The question itself is asked only once. */
+    private void checkDefaultHome() {
+        SharedPreferences prefs = Language.prefs(this);
+        boolean wanted = !isDefaultHome() && !prefs.getBoolean(HOME_BLOCKED, false);
+        home.showBecomeHome(wanted);
+        if (!wanted || !layers.isHome() || prefs.getBoolean(HOME_ASKED, false)) return;
+        prefs.edit().putBoolean(HOME_ASKED, true).apply();
+        layers.open(new Sheet(this, getString(R.string.home_ask_title), null).explain(getString(R.string.home_ask_text))
+                .add(R.drawable.ic_home, getString(R.string.home_ask_yes), true, this::becomeHome)
+                .add(R.drawable.ic_later, getString(R.string.home_ask_later), false, () -> { }));
+    }
+
+    /** Android always leaves the last word to the person: in its own dialog since version 10, in the settings before. */
+    void becomeHome() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isDefaultHome()) {
+            try {
+                Intent dialog = HomeDialog.intent(this);
+                if (dialog != null) {
+                    askedAt = SystemClock.elapsedRealtime();
+                    startActivityForResult(dialog, ASK_HOME);
+                    return;
+                }
+            } catch (RuntimeException ignored) { } // Some boxes leave the dialog out.
+        }
+        openHomeSettings();
+    }
+
+    /** Kept apart so that Android 8 and 9, which have no RoleManager, never load it. */
+    @TargetApi(Build.VERSION_CODES.Q)
+    private static final class HomeDialog {
+        static Intent intent(Context context) {
+            RoleManager roles = context.getSystemService(RoleManager.class);
+            return roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME) ? roles.createRequestRoleIntent(RoleManager.ROLE_HOME) : null;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        // An answer faster than anyone can press means that the box showed nothing.
+        if (request == ASK_HOME && result != RESULT_OK && SystemClock.elapsedRealtime() - askedAt < 600L && !isDefaultHome()) openHomeSettings();
+    }
+
+    private void openHomeSettings() {
+        for (String action : new String[] {Settings.ACTION_HOME_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS}) {
+            Intent intent = new Intent(action);
+            ResolveInfo screen = getPackageManager().resolveActivity(intent, 0);
+            // Android TV answers for the screens it does not have with an empty one called a stub.
+            if (screen == null || screen.activityInfo == null || screen.activityInfo.name.contains("Stub")) continue;
+            try {
+                startActivity(intent);
+                return;
+            } catch (RuntimeException ignored) { }
+        }
+        if (isDefaultHome()) { say(getString(R.string.unavailable)); return; }
+        Language.prefs(this).edit().putBoolean(HOME_BLOCKED, true).apply();
+        home.showBecomeHome(false);
+        say(getString(R.string.home_blocked));
+    }
 
     private void start(Intent intent) {
         try { startActivity(intent); } catch (RuntimeException e) { say(getString(R.string.unavailable)); }

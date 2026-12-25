@@ -51,6 +51,12 @@
     <string name="default_yes">On</string>
     <string name="default_no">Press OK to turn on</string>
     <string name="default_info">Show this screen when the TV turns on or Home is pressed</string>
+    <string name="home_ask">Set as home screen</string>
+    <string name="home_ask_title">Start with Electro-Sat?</string>
+    <string name="home_ask_text">It opens when the TV turns on and when you press Home. You can change back at any time.</string>
+    <string name="home_ask_yes">Turn on</string>
+    <string name="home_ask_later">Later</string>
+    <string name="home_blocked">This TV doesn’t allow another home screen. Open Electro-Sat like any other app.</string>
     <string name="updates">Electro-Sat update</string>
     <string name="version">Version %1$s</string>
     <string name="check_update">Check now</string>

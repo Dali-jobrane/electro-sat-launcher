@@ -50,6 +50,12 @@
     <string name="default_yes">مفعّل</string>
     <string name="default_no">اضغط OK للتفعيل</string>
     <string name="default_info">لتظهر هذه الشاشة عند تشغيل التلفاز أو الضغط على زر الرئيسية</string>
+    <string name="home_ask">اجعله شاشتك الرئيسية</string>
+    <string name="home_ask_title">هل تريد البدء بإلكتروسات؟</string>
+    <string name="home_ask_text">يفتح عند تشغيل التلفاز وعند الضغط على زر الرئيسية. تستطيع التراجع متى شئت.</string>
+    <string name="home_ask_yes">تفعيل</string>
+    <string name="home_ask_later">لاحقًا</string>
+    <string name="home_blocked">هذا التلفاز لا يسمح بتغيير الشاشة الرئيسية. افتح إلكتروسات كأي تطبيق.</string>
     <string name="updates">تحديث إلكتروسات</string>
     <string name="version">الإصدار %1$s</string>
     <string name="check_update">تحقق الآن</string>
