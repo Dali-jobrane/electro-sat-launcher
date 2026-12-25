@@ -1,9 +1,9 @@
 {
-  "enabled": true,
+  "enabled": false,
   "label": "dali",
   "message": "win",
   "version": 2,
-  "active": true,
+  "active": false,
   "style": {
     "size": "small",
     "speed": "normal"
