@@ -1,7 +1,7 @@
 {
   "enabled": false,
   "label": "OFFERS",
-  "message": "test",
+  "message": "",
   "version": 2,
   "active": false,
   "style": {
@@ -10,9 +10,9 @@
   },
   "items": [
     {
-      "enabled": true,
+      "enabled": false,
       "label": "OFFERS",
-      "message": "test",
+      "message": "test1",
       "color": "blue"
     }
   ]
