@@ -14,6 +14,12 @@
       "label": "OFFERS",
       "message": "test",
       "color": "blue"
+    },
+    {
+      "enabled": true,
+      "label": "OFFERS",
+      "message": "wellcom",
+      "color": "gold"
     }
   ]
 }
