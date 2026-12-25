@@ -262,6 +262,8 @@ final class Home extends FrameLayout {
             if (tv == null) host.pickTvApp(); else host.openOptions(tv, true);
             return true;
         });
+        // After a mouse or a touch, the first arrow key starts here and not at the top of the screen.
+        first.setFocusedByDefault(true);
         addTile(first, 216, TV);
         List<AppInfo> favorites = library.favorites();
         for (AppInfo app : favorites) {
