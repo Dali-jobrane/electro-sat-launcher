@@ -15,9 +15,13 @@
     <string name="settings">الإعدادات</string>
     <string name="settings_info">اللغة وتطبيق التلفاز والتحديثات</string>
     <string name="contact">تواصل معنا</string>
-    <string name="contact_info">دعم إلكتروسات على واتساب</string>
+    <string name="contact_info">امسح الرمز وتواصل مع إلكتروسات من هاتفك</string>
     <string name="contact_scan">امسح الرمز بهاتفك</string>
-    <string name="contact_text">افتح كاميرا هاتفك ووجّهها إلى الرمز، فيفتح واتساب على رقمنا مباشرة.</string>
+    <string name="contact_text">افتح كاميرا هاتفك ووجّهها إلى الرمز.</string>
+    <string name="contact_phone">الهاتف</string>
+    <string name="contact_website">الموقع</string>
+    <string name="contact_email">البريد الإلكتروني</string>
+    <string name="contact_none">لا توجد وسائل تواصل بعد</string>
     <string name="update_ready">التحديث إلى %1$s</string>
     <string name="update_ready_info">نسخة جديدة من إلكتروسات جاهزة</string>
     <string name="search">بحث</string>

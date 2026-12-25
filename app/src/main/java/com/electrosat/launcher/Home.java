@@ -43,6 +43,7 @@ final class Home extends FrameLayout {
     final AnnouncementBar ticker;
     private View tvSettings;
     private View updatePlace;
+    private View contactPlace;
     private AppInfo moving;
     private String focusedKey = TV;
 
@@ -204,7 +205,13 @@ final class Home extends FrameLayout {
         place(R.drawable.ic_apps, host.getString(R.string.all_apps), R.string.all_apps_info, host::openApps);
         place(R.drawable.ic_store, host.getString(R.string.store), R.string.store_info, host::openStore);
         place(R.drawable.ic_settings, host.getString(R.string.settings), R.string.settings_info, host::openSettings);
-        place(R.drawable.ic_contact, host.getString(R.string.contact), R.string.contact_info, host::openContact);
+        contactPlace = place(R.drawable.ic_contact, host.getString(R.string.contact), R.string.contact_info, host::openContact);
+    }
+
+    /** The owner can hide every contact on the dashboard, and then the button has nothing to open. */
+    void showContact(boolean shown) {
+        if (!shown && contactPlace.hasFocus()) focusFirst();
+        contactPlace.setVisibility(shown ? VISIBLE : GONE);
     }
 
     private View place(int icon, String label, int info, Runnable open) {

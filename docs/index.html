@@ -13,9 +13,9 @@
   <link rel="manifest" href="app.webmanifest?v=8">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=8">
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=8">
-  <link rel="stylesheet" href="style.css?v=8">
-  <script src="lang.js?v=8" defer></script>
-  <script src="dashboard.js?v=8" defer></script>
+  <link rel="stylesheet" href="style.css?v=9">
+  <script src="lang.js?v=9" defer></script>
+  <script src="dashboard.js?v=9" defer></script>
 </head>
 <body>
   <noscript>فعّل JavaScript لاستخدام اللوحة.</noscript>
@@ -55,6 +55,7 @@
       <nav aria-label="الأقسام">
         <button type="button" data-page="ads" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 15h18M6 17h6"/></svg>الشريط</button>
         <button type="button" data-page="apps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M4 20h16"/></svg>المتجر</button>
+        <button type="button" data-page="contact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1.1-3.6a8 8 0 1 1 2.9 2.7z"/></svg>التواصل</button>
         <button type="button" data-page="versions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg>النسخ</button>
         <button type="button" data-page="users"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20a7 7 0 0 1 14 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5A7 7 0 0 1 22 20"/></svg>المستخدمون</button>
         <button type="button" data-page="account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/></svg>الحساب</button>
@@ -77,6 +78,11 @@
             <p class="tv-heading">متجر التطبيقات</p>
             <div id="tv-apps" class="tv-apps"></div>
           </div>
+          <div id="tv-contact" class="screen store" hidden>
+            <p class="tv-heading">تواصل معنا</p>
+            <div id="tv-code" class="tv-code" aria-hidden="true">QR</div>
+            <div id="tv-contacts" class="tv-contacts"></div>
+          </div>
         </div>
         <p id="tv-note" class="note"></p>
       </aside>
@@ -96,6 +102,13 @@
         <p class="note">تظهر في متجر اللانشر بهذا الترتيب. يصلح أي رابط ينزّل التطبيق، حتى لو كان صفحة تنزيل وليس ملفًا.</p>
         <div id="app-list" class="list"></div>
         <input id="file" type="file" accept=".apk,application/vnd.android.package-archive" hidden>
+      </main>
+
+      <main id="contact" class="page" hidden>
+        <div class="head"><h2>وسائل التواصل</h2><button type="button" class="quiet" data-history="contact">السجل</button><button type="button" class="outline" id="add-contact">وسيلة جديدة</button></div>
+        <p class="note">تظهر في صفحة «تواصل معنا» بهذا الترتيب، على الأجهزة التي عليها النسخة 1.1.0 أو أحدث. لا يرى هذا القسم إلا مالك اللوحة.</p>
+        <p id="contact-note" class="unlinked" hidden>كل شيء مخفي، فزر «تواصل معنا» لا يظهر على التلفاز.</p>
+        <div id="contact-list" class="list"></div>
       </main>
 
       <main id="versions" class="page" hidden>

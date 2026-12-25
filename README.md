@@ -13,7 +13,7 @@ Build with `gradlew.bat assembleRelease`. The APK is written to `app/build/outpu
 - `StoreEngine`, `LinkResolver` and `PageDownload` take an app from a link to installed. `LiveRepo` reads the dashboard's files within seconds.
 - `Updater` looks for a new release twice a day and shows it on the home screen. It installs only when asked.
 - All words are in `res/values`, `res/values-ar` and `res/values-fr`. Add each new one to all three.
-- The WhatsApp number is in `ContactPage` and in the code `drawable-nodpi/contact_qr.png`; change both together.
+- `ContactPage` shows the contacts from `contact.json`, each with a QR code that `QrCode` draws. `LiveFile` follows that file and `announcements.json`.
 
 1.0.0 (code 32) is the first public version. The test versions before it had higher names, up to 2.0.1, so a box that still has one must be updated by hand; the version code keeps rising so that 1.0.0 installs over them.
 
@@ -41,10 +41,14 @@ While it is on screen, the launcher asks GitHub every 10 seconds for the newest 
 
 The top-level `enabled`, `label` and `message` are for early test versions. The launcher ignores them when `items` is present.
 
+## contact.json
+
+The owner edits it in **التواصل**; the Worker refuses it to everyone else. `links` holds up to 12 contacts in the order shown, each with `type` (`whatsapp`, `phone`, `facebook`, `instagram`, `tiktok`, `youtube`, `telegram`, `website`, `email`), `value`, an optional `label` and `enabled`. Launcher 1.1.0 and later shows the enabled ones, within seconds, and hides **Contact us** when there are none. Launcher 1.0.0 always shows the first WhatsApp number.
+
 ## App store
 
 **App store** on the home screen lists the apps in `catalog.json`, which the dashboard edits. New apps appear without a launcher update. Each app needs a `name` and an HTTPS `apkUrl`, which may be the file, a redirect or a page that starts the download (launcher 1.2.1 and later); `version`, `description` and `iconUrl` are optional. The launcher reads the package name from the downloaded APK, shows **Update** when `version` is newer than the installed one, and Android asks for confirmation before each install.
 
 ## Releases
 
-On the owner's computer, double-click `update-github.bat`. It builds the APK with the local signing key, pushes the code to `main`, publishes `docs/` to the `gh-pages` branch, and puts the APK in the `apk-build` branch, ready to be attached to a release. It never overwrites `announcements.json` or `catalog.json`, because the dashboard owns them. Raise `versionName` and `versionCode` for each release, publish it as a pre-release, test it on one TV, then press **اجعلها النسخة الرسمية** on the dashboard's versions page (or clear "Set as a pre-release") to offer it to everyone.
+On the owner's computer, double-click `update-github.bat`. It builds the APK with the local signing key, pushes the code to `main`, publishes `docs/` to the `gh-pages` branch, and puts the APK in the `apk-build` branch, ready to be attached to a release. It never overwrites `announcements.json`, `catalog.json` or `contact.json`, because the dashboard owns them. Raise `versionName` and `versionCode` for each release, publish it as a pre-release, test it on one TV, then press **اجعلها النسخة الرسمية** on the dashboard's versions page (or clear "Set as a pre-release") to offer it to everyone.

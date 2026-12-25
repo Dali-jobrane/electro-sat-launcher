@@ -15,9 +15,13 @@
     <string name="settings">Réglages</string>
     <string name="settings_info">Langue, app TV et mises à jour</string>
     <string name="contact">Nous contacter</string>
-    <string name="contact_info">L’assistance Electro-Sat sur WhatsApp</string>
+    <string name="contact_info">Scannez un code et joignez Electro-Sat depuis votre téléphone</string>
     <string name="contact_scan">Scannez avec votre téléphone</string>
-    <string name="contact_text">Ouvrez l’appareil photo du téléphone et visez le code : WhatsApp s’ouvre avec notre numéro.</string>
+    <string name="contact_text">Ouvrez l’appareil photo du téléphone et visez le code.</string>
+    <string name="contact_phone">Téléphone</string>
+    <string name="contact_website">Site web</string>
+    <string name="contact_email">E-mail</string>
+    <string name="contact_none">Aucun contact pour le moment</string>
     <string name="update_ready">Passer à la %1$s</string>
     <string name="update_ready_info">Une nouvelle version d’Electro-Sat est prête</string>
     <string name="search">Rechercher</string>

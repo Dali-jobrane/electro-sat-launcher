@@ -9,41 +9,50 @@ import org.json.JSONException;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
-/** Feeds the ticker from the dashboard, and from the last copy when there is no internet. */
-final class Announcements {
-    private static final String PREF = "announcements_json";
+/** Follows one of the dashboard's files while the launcher is on screen, and keeps its last copy for when there is no internet. */
+final class LiveFile<T> {
+    interface Parser<T> { T parse(String body) throws JSONException; }
 
     private final SharedPreferences prefs;
+    private final String pref;
     private final LiveRepo repo;
-    private final AnnouncementBar bar;
+    private final String file;
+    private final Parser<T> parser;
+    private final Consumer<T> show;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Runnable fetch = this::fetch;
-    private AnnouncementFeed feed;
+    private T value;
     private String shown;
     private boolean active;
 
-    Announcements(SharedPreferences prefs, LiveRepo repo, AnnouncementBar bar) {
+    LiveFile(SharedPreferences prefs, String pref, LiveRepo repo, String file, Parser<T> parser, Consumer<T> show) {
         this.prefs = prefs;
+        this.pref = pref;
         this.repo = repo;
-        this.bar = bar;
-        String saved = prefs.getString(PREF, null);
+        this.file = file;
+        this.parser = parser;
+        this.show = show;
+        String saved = prefs.getString(pref, null);
         if (saved != null) try {
-            feed = AnnouncementFeed.parse(saved);
+            value = parser.parse(saved);
             shown = saved;
-        } catch (JSONException e) { prefs.edit().remove(PREF).apply(); }
+        } catch (JSONException e) { prefs.edit().remove(pref).apply(); }
     }
+
+    /** Null until the file has been read once. */
+    T value() { return value; }
 
     void onResume() {
         active = true;
-        if (feed != null) bar.show(feed);
+        if (value != null) show.accept(value);
         fetch();
     }
 
     void onPause() {
         active = false;
-        bar.stop();
         handler.removeCallbacks(fetch);
     }
 
@@ -54,19 +63,19 @@ final class Announcements {
         if (!active || worker.isShutdown()) return;
         worker.execute(() -> {
             String body = null;
-            AnnouncementFeed received = null;
+            T received = null;
             try {
-                body = repo.read("announcements.json");
-                received = AnnouncementFeed.parse(body);
+                body = repo.read(file);
+                received = parser.parse(body);
             } catch (IOException | JSONException | RuntimeException ignored) { }
             final String json = body;
-            final AnnouncementFeed result = received;
+            final T result = received;
             handler.post(() -> {
                 if (result != null && !json.equals(shown)) {
-                    feed = result;
+                    value = result;
                     shown = json;
-                    prefs.edit().putString(PREF, json).apply();
-                    if (active) bar.show(feed);
+                    prefs.edit().putString(pref, json).apply();
+                    if (active) show.accept(value);
                 }
                 handler.removeCallbacks(fetch);
                 if (active) handler.postDelayed(fetch, LiveRepo.REFRESH_MS);

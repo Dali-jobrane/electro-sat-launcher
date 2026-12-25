@@ -5,13 +5,15 @@ const OWNER = 'Dali-jobrane';
 const REPO = 'electro-sat-launcher';
 const PAGE = 'https://dali-jobrane.github.io';
 const DASHBOARD = PAGE + '/electro-sat-launcher/';
-const FILES = {ads: 'announcements.json', apps: 'catalog.json'};
+const FILES = {ads: 'announcements.json', apps: 'catalog.json', contact: 'contact.json'};
+const OWNER_FILES = ['contact'];   // no right opens these, so only the owner reaches them
 const RIGHTS = ['ads', 'apps', 'versions'];
 const SESSION_DAYS = 60;   // counted again from each day of use, so only an unused sign-in ends
 const DAY = 24 * 3600000;
 const MAX_USERS = 50;
 const MAX_UPLOAD = 41 * 1024 * 1024;   // 30 MB as base64
 const WINDOW = 15 * 60 * 1000;
+const CONTACTS = ['whatsapp', 'phone', 'facebook', 'instagram', 'tiktok', 'youtube', 'telegram', 'website', 'email'];
 const COLORS = ['gold', 'red', 'green', 'blue'];
 
 class Refusal extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
@@ -87,6 +89,7 @@ async function signedIn(request, db) {
 }
 const may = (row, right) => { if (!row.owner && !row.rights.split(',').includes(right)) refuse(403, 'right'); };
 const ownerOnly = row => { if (!row.owner) refuse(403, 'right'); };
+const mayFile = (row, key) => OWNER_FILES.includes(key) ? ownerOnly(row) : may(row, key);
 const note = (db, row, action, detail = '', ref = null) =>
   db.prepare('INSERT INTO log (time, user, action, detail, ref) VALUES (?, ?, ?, ?, ?)').bind(Date.now(), row.name, action, detail, ref).run();
 
@@ -171,6 +174,17 @@ const shapes = {
     return {apps: data.apps.map(app => ({
       name: text(app.name, 80) || refuse(400, 'content'), apkUrl: link(app.apkUrl), version: text(app.version, 32), description: text(app.description, 160), iconUrl: link(app.iconUrl, true)
     }))};
+  },
+  contact(data) {
+    if (!data || !Array.isArray(data.links) || data.links.length > 12) refuse(400, 'content');
+    return {links: data.links.map(item => {
+      const type = CONTACTS.includes(item.type) ? item.type : refuse(400, 'content'), enabled = !!item.enabled, value = text(item.value, 200);
+      if (!value && !enabled) { /* an unfinished one may wait here, hidden */ }
+      else if (type === 'whatsapp' || type === 'phone') { if (!/^\+?[0-9 ]{6,24}$/.test(value)) refuse(400, 'content'); }
+      else if (type === 'email') { if (!/^[^\s@/?&]+@[^\s@/?&]+$/.test(value)) refuse(400, 'content'); }
+      else link(value);
+      return {type, label: text(item.label, 40), value, enabled};
+    })};
   }
 };
 
@@ -352,7 +366,7 @@ async function route(request, env, url) {
   /* the launcher's content */
   const file = Object.hasOwn(FILES, second) && FILES[second];
   if (first === 'file' && file) {
-    may(me, second);
+    mayFile(me, second);
     const token = await savedToken(db);
     if (method === 'GET') {
       const ref = url.searchParams.get('ref') || 'main';
@@ -372,7 +386,7 @@ async function route(request, env, url) {
     }
   }
   if (is('GET', 'history') && file) {
-    may(me, second);
+    mayFile(me, second);
     const {data} = await github(await savedToken(db), repo(`/commits?sha=main&per_page=15&path=${file}`));
     const known = await db.prepare('SELECT ref, user FROM log WHERE action = ? AND ref IS NOT NULL ORDER BY time DESC LIMIT 60').bind(second).all();
     const names = Object.fromEntries(known.results.map(entry => [entry.ref, entry.user]));

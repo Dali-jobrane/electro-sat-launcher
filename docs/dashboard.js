@@ -13,9 +13,23 @@ const MAX_ITEMS = 10;
 const COLORS = {gold: ['ذهبي', '#ffc45a'], red: ['أحمر', '#ff7a6b'], green: ['أخضر', '#6fdc97'], blue: ['أزرق', '#7dbbff']};
 const SIZES = {small: [24, 13, 'صغير'], medium: [32, 16, 'متوسط'], large: [42, 20, 'كبير']};
 const SPEEDS = {slow: [45, 'بطيئة'], normal: [70, 'عادية'], fast: [110, 'سريعة']};
-const FILES = {ads: 'announcements.json', apps: 'catalog.json'};
+const FILES = {ads: 'announcements.json', apps: 'catalog.json', contact: 'contact.json'};
 const RIGHTS = {ads: 'الشريط', apps: 'المتجر', versions: 'النسخ'};
-const PAGES = ['ads', 'apps', 'versions', 'users', 'account'];
+const PAGES = ['ads', 'apps', 'contact', 'versions', 'users', 'account'];
+const OWNER_PAGES = ['contact', 'users'];
+// The same list, icons and rules as Contact.java. "base" turns an account name into its link.
+const CONTACTS = {
+  whatsapp: {name: 'واتساب', number: true, icon: 'M4.5,19.5l1.1,-3.6a8,8 0,1 1,2.9 2.7z'},
+  phone: {name: 'هاتف', number: true, icon: 'M6.5,3.5h3l1.5,4.5l-2.2,1.6a12,12 0,0 0,5.6 5.6l1.6,-2.2l4.5,1.5v3a2,2 0,0 1,-2 2a15.5,15.5 0,0 1,-14 -14a2,2 0,0 1,2 -2z'},
+  facebook: {name: 'فيسبوك', base: 'https://facebook.com/', hosts: /(^|\.)(facebook\.com|fb\.com|fb\.me|m\.me)$/, icon: 'M9,11a3.5,3.5 0,1 0,0 -7a3.5,3.5 0,0 0,0 7z M2.5,20a6.5,6.5 0,0 1,13 0 M16,4.3a3.5,3.5 0,0 1,0 6.4 M18.3,14.5a6.5,6.5 0,0 1,3.2 5.5'},
+  instagram: {name: 'إنستغرام', base: 'https://instagram.com/', hosts: /(^|\.)(instagram\.com|ig\.me)$/, icon: 'M4,8h3.5l1.5,-2.5h6l1.5,2.5h3.5v11h-16z M12,10a3.3,3.3 0,1 1,0 6.6a3.3,3.3 0,1 1,0 -6.6'},
+  tiktok: {name: 'تيك توك', base: 'https://tiktok.com/@', hosts: /(^|\.)tiktok\.com$/, icon: 'M9.5,17.5v-12l9,-2v12 M9.5,17.5a2.7,2.7 0,1 1,-5.4 0a2.7,2.7 0,1 1,5.4 0 M18.5,15.5a2.7,2.7 0,1 1,-5.4 0a2.7,2.7 0,1 1,5.4 0'},
+  youtube: {name: 'يوتيوب', base: 'https://youtube.com/@', hosts: /(^|\.)(youtube\.com|youtu\.be)$/, icon: 'M12,3.5a8.5,8.5 0,1 1,0 17a8.5,8.5 0,1 1,0 -17 M10,8.5l5.5,3.5l-5.5,3.5z'},
+  telegram: {name: 'تيليغرام', base: 'https://t.me/', hosts: /(^|\.)(t\.me|telegram\.me)$/, icon: 'M20.5,4l-17,7l6,2.5l2.5,6z M9.5,13.5l11,-9.5'},
+  website: {name: 'موقع ويب', icon: 'M12,3.5a8.5,8.5 0,1 1,0 17a8.5,8.5 0,1 1,0 -17 M3.5,12h17 M12,3.5c-5,5 -5,12 0,17 M12,3.5c5,5 5,12 0,17'},
+  email: {name: 'بريد إلكتروني', icon: 'M3.5,5.5h17v13h-17z M3.5,6.5l8.5,6.5l8.5,-6.5'}
+};
+const MAX_CONTACTS = 12;
 
 /* ---------- languages: Arabic is written in the code, lang.js holds the other two ---------- */
 const LOCALES = {ar: 'ar-TN', fr: 'fr-FR', en: 'en-GB'};
@@ -50,7 +64,7 @@ const $ = id => document.getElementById(id);
 const encoder = new TextEncoder();
 let session = null, me = null, page = 'ads', busy = false, lastLoad = 0;
 let notice = null;     // the result of the last action, shown until the next edit
-const docs = {ads: null, apps: null};   // each: {draft, saved, sha}
+const docs = {ads: null, apps: null, contact: null};   // each: {draft, saved, sha}
 
 /* ---------- helpers ---------- */
 function el(tag, props = {}, ...children) {
@@ -144,8 +158,51 @@ const codecs = {
       out.apkUrl = directLink(out.apkUrl); out.iconUrl = directLink(out.iconUrl);
       return out;
     })})
+  },
+  contact: {
+    read: raw => (Array.isArray(raw.links) ? raw.links : [{type: 'whatsapp', value: '+216 21 073 516', enabled: true}]).filter(c => CONTACTS[c.type]).slice(0, MAX_CONTACTS)
+      .map(c => ({type: c.type, label: String(c.label || ''), value: String(c.value || ''), enabled: !!c.enabled})),
+    write: list => ({links: list.map(c => ({type: c.type, label: c.label.replace(/\s+/g, ' ').trim(), value: contactValue(c), enabled: c.enabled}))})
   }
 };
+// People paste a number, an account name or a link with tracking behind it. This is what is published.
+function contactValue({type, value}) {
+  const kind = CONTACTS[type];
+  value = value.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  if (!value) return '';
+  if (kind.number) {
+    let number = value.replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[().\-\s]+/g, ' ').trim().replace(/^00/, '+');
+    const digits = number.replace(/\D/g, '');
+    if (/^[0-9 ]+$/.test(number) && (digits.length === 8 || (digits.length === 11 && digits.startsWith('216')))) number = '+216' + digits.slice(-8);   // Tunisia, unless another country is written
+    return number.replace(/^\+216 ?(\d\d) ?(\d) ?(\d\d) ?(\d) ?(\d\d)$/, '+216 $1 $2$3 $4$5');
+  }
+  if (type === 'email') return value.replace(/^mailto:/i, '');
+  if (kind.base && /^@?[\w.\-]+$/.test(value) && !kind.hosts.test(value.toLowerCase())) return kind.base + value.replace(/^@/, '');
+  if (!/^[a-z][a-z0-9+.\-]*:/i.test(value)) value = 'https://' + value;
+  try {
+    const url = new URL(value);
+    if (kind.base && url.protocol === 'http:') url.protocol = 'https:';
+    for (const key of [...url.searchParams.keys()]) if (/^(utm_.*|fbclid|igsh|igshid|mibextid|rdid|share_url|si|_rdc|_rdr|_t|_r|is_from_webapp|sender_device)$/.test(key)) url.searchParams.delete(key);
+    return url.href;
+  } catch (_) { return value; }
+}
+function contactProblem(contact) {
+  const value = contactValue(contact), {type} = contact, kind = CONTACTS[type];
+  if (!value) return contact.enabled ? t('اكتبها أو أخفها.') : '';
+  if (kind.number) return /^\+[0-9 ]+$/.test(value) && /^\d{8,15}$/.test(value.replace(/\D/g, '')) && value.length <= 24 ? '' : t('اكتب الرقم كاملًا مع رمز البلد، مثل ‎+216 21 000 000.');
+  if (type === 'email') return /^[^\s@/?&]+@[^\s@/?&]+\.[^\s@/?&]+$/.test(value) ? '' : t('عنوان البريد غير مكتمل.');
+  const issue = linkProblem(value);
+  if (issue) return issue;
+  if (kind.base && !kind.hosts.test(new URL(value).hostname)) return t('هذا ليس رابط {0}.', t(kind.name));
+  return value.length > 200 ? t('الرابط طويل جدًا. استعمل رابطًا أقصر.') : '';
+}
+function contactTarget(contact) {
+  const value = contactValue(contact);
+  if (contact.type === 'whatsapp') return 'https://wa.me/' + value.replace(/\D/g, '');
+  if (contact.type === 'phone') return 'tel:' + value.replace(/ /g, '');
+  return contact.type === 'email' ? 'mailto:' + value : value;
+}
+const contactShown = contact => contactValue(contact).replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '');
 const changed = () => !me ? [] : Object.keys(FILES).filter(dirty);
 const dirty = key => !!docs[key] && pretty(codecs[key].write(docs[key].draft)) !== docs[key].saved;
 async function load(key) {
@@ -167,6 +224,13 @@ function problem(key) {
       if (item.enabled && !item.message.trim()) return t('اكتب نص الإعلان {0} أو عطّله.', i + 1);
     }
     if (active && !items.some(item => item.enabled)) return t('فعّل إعلانًا واحدًا على الأقل، أو أوقف الشريط.');
+    return '';
+  }
+  if (key === 'contact') {
+    for (const contact of docs.contact.draft) {
+      const issue = contactProblem(contact);
+      if (issue) return `${t(CONTACTS[contact.type].name)}: ${issue}`;
+    }
     return '';
   }
   for (const [i, a] of docs.apps.draft.entries()) {
@@ -198,7 +262,7 @@ function lock(message = '') {
   showGate(message);
 }
 const usable = key => allowed(key) && (!FILES[key] || !!docs[key]);
-const allowed = key => key === 'account' || (key === 'users' ? me.owner : me.rights.includes(key));
+const allowed = key => key === 'account' || (OWNER_PAGES.includes(key) ? me.owner : me.rights.includes(key));
 function openPage(key) {
   if (!usable(key)) key = PAGES.find(usable);
   page = key; lastPage(key);
@@ -206,14 +270,14 @@ function openPage(key) {
   for (const name of PAGES) $(name).hidden = name !== key;
   $('preview').hidden = !FILES[key];
   document.querySelector('.desk').classList.toggle('solo', !FILES[key]);
-  $('tv-home').hidden = key !== 'ads'; $('tv-store').hidden = key !== 'apps';
+  $('tv-home').hidden = key !== 'ads'; $('tv-store').hidden = key !== 'apps'; $('tv-contact').hidden = key !== 'contact';
   if (key === 'versions') loadVersions();
   if (key === 'users') loadUsers();
   refresh(); restartPreview();
 }
 async function enter(answer) {
   // Someone else's unpublished edits are not shown to the next person who signs in here.
-  if (me && me.name !== answer.user.name) docs.ads = docs.apps = null;
+  if (me && me.name !== answer.user.name) for (const key of Object.keys(docs)) docs[key] = null;
   session = answer.session; me = answer.user;
   saved(session);
   try { for (const key of Object.keys(FILES)) if (allowed(key) && !dirty(key)) await load(key); }
@@ -232,7 +296,7 @@ function refresh() {
   $('publish').hidden = $('discard').hidden = !waiting.length;
   $('publish').disabled = $('discard').disabled = busy;
   if (notice) say('status', ...notice);
-  else if (waiting.length) say('status', waiting.length > 1 ? t('تعديلات في الشريط والمتجر لم تُنشر.') : waiting[0] === 'ads' ? t('تعديلات في الشريط لم تُنشر.') : t('تعديلات في المتجر لم تُنشر.'));
+  else if (waiting.length) say('status', waiting.length > 1 ? t('تعديلات في أكثر من قسم لم تُنشر.') : waiting[0] === 'ads' ? t('تعديلات في الشريط لم تُنشر.') : waiting[0] === 'apps' ? t('تعديلات في المتجر لم تُنشر.') : t('تعديلات في وسائل التواصل لم تُنشر.'));
   else say('status', '');
 }
 let noticeTimer = 0;
@@ -243,7 +307,7 @@ function announce(text, kind = '') {
   refresh();
 }
 function edited() { announce(''); restartPreview(); }
-function render() { if (docs.ads) renderAds(); if (docs.apps) renderApps(); restartPreview(); }
+function render() { if (docs.ads) renderAds(); if (docs.apps) renderApps(); if (docs.contact) renderContacts(); restartPreview(); }
 
 function field(title, input, extra) { return el('label', {}, title, input, ...(extra ? [extra] : [])); }
 function bind(input, target, key, after = () => {}) {
@@ -347,6 +411,52 @@ function renderApps() {
   if (!apps.length) list.append(el('p', {className: 'empty', textContent: t('المتجر فارغ. أضف أول تطبيق باسمه ورابطه.')}));
 }
 
+function contactIcon(type) {
+  const make = tag => document.createElementNS('http://www.w3.org/2000/svg', tag), svg = make('svg'), path = make('path');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'mark');
+  path.setAttribute('d', CONTACTS[type].icon); svg.append(path);
+  return svg;
+}
+function renderContacts() {
+  const contacts = docs.contact.draft, list = $('contact-list');
+  $('add-contact').disabled = contacts.length >= MAX_CONTACTS;
+  list.replaceChildren(...contacts.map((contact, i) => {
+    const kind = CONTACTS[contact.type], card = el('article'), state = el('span'), warning = el('span', {className: 'warn'});
+    const open = el('a', {target: '_blank', rel: 'noopener noreferrer', textContent: t('جرّبه'), ariaLabel: t('جرّبه') + ': ' + t(kind.name)});
+    const mark = () => {
+      const issue = contact.value.trim() ? contactProblem(contact) : '', ready = contact.value.trim() && !issue;
+      state.textContent = !contact.enabled ? t('مخفي') : ready ? t('يظهر') : t('غير مكتمل');
+      state.className = 'state ' + (!contact.enabled ? '' : ready ? 'live' : 'error');
+      card.classList.toggle('off', !contact.enabled);
+      warning.textContent = issue; warning.hidden = !issue;
+      open.hidden = !ready;
+      if (ready) open.href = contactTarget(contact);
+      $('contact-note').hidden = contacts.some(c => c.enabled);
+    };
+    const on = el('input', {type: 'checkbox', checked: contact.enabled});
+    on.setAttribute('aria-label', t('إظهار {0}', t(kind.name)));
+    on.addEventListener('change', () => { contact.enabled = on.checked; mark(); edited(); });
+    const type = el('select', {}, ...Object.entries(CONTACTS).map(([key, {name}]) => el('option', {value: key, textContent: t(name), selected: key === contact.type})));
+    type.addEventListener('change', () => { contact.type = type.value; renderContacts(); edited(); list.children[i].querySelector('select').focus(); });
+    const input = bind(el('input', {dir: 'ltr', maxLength: 300, type: kind.number ? 'tel' : contact.type === 'email' ? 'email' : 'text', autocapitalize: 'none', spellcheck: false,
+      placeholder: kind.number ? '+216 21 000 000' : contact.type === 'email' ? 'name@example.com' : kind.base ? '@electrosat' : 'https://'}), contact, 'value', mark);
+    // Shows what will really be published, such as the full link of an account name.
+    input.addEventListener('change', () => { if (!contactProblem(contact)) { contact.value = input.value = contactValue(contact); edited(); } });
+    card.append(
+      el('div', {className: 'row'}, on, contactIcon(contact.type), state, ...tools(contacts, i, renderContacts, t('الوسيلة'))),
+      el('div', {className: 'fields'},
+        field(t('النوع'), type),
+        field(kind.number ? t('الرقم') : contact.type === 'email' ? t('العنوان') : kind.base ? t('اسم الحساب أو رابطه') : t('الرابط'), input, warning)),
+      field(t('اسم آخر على التلفاز (اختياري)'), bind(el('input', {maxLength: 40, dir: 'auto', placeholder: t(kind.name)}), contact, 'label', mark)),
+      open);
+    card.style.setProperty('--c', 'var(--signal)');
+    mark();
+    return card;
+  }));
+  $('contact-note').hidden = contacts.some(c => c.enabled);
+  if (!contacts.length) list.append(el('p', {className: 'empty', textContent: t('لا توجد وسائل تواصل. أضف رقمًا أو حسابًا أو موقعًا.')}));
+}
+
 /* ---------- uploading an APK ---------- */
 let uploadFor = null;
 function pickFile(app) { uploadFor = app; $('file').value = ''; $('file').click(); }
@@ -413,7 +523,7 @@ async function makeOfficial(release, button) {
 
 /* ---------- earlier publications ---------- */
 async function openHistory(key) {
-  $('history-title').textContent = key === 'ads' ? t('سجل الشريط') : t('سجل المتجر');
+  $('history-title').textContent = key === 'ads' ? t('سجل الشريط') : key === 'apps' ? t('سجل المتجر') : t('سجل وسائل التواصل');
   $('history-list').replaceChildren();
   say('history-status', t('جارٍ التحميل…'));
   $('history').showModal();
@@ -442,6 +552,7 @@ function restartPreview() {
   cancelAnimationFrame(previewFrame);
   if ($('app').hidden) return;
   if (page === 'apps') { previewStore(); return; }
+  if (page === 'contact') { previewContact(); return; }
   if (page !== 'ads') return;
   const draft = docs.ads.draft, strip = $('strip');
   const live = draft.active ? draft.items.filter(item => itemState(item)[1] === 'live') : [];
@@ -478,6 +589,12 @@ function previewStore() {
   const apps = docs.apps.draft.filter(app => app.name.trim());
   $('tv-apps').replaceChildren(...apps.slice(0, 8).map(app => el('div', {}, appIcon(app), el('b', {dir: 'auto', textContent: app.name.trim()}), el('em', {textContent: t('تثبيت')}))));
   $('tv-note').textContent = apps.length ? t('هكذا يظهر المتجر على التلفاز.') : t('المتجر فارغ على التلفاز.');
+}
+function previewContact() {
+  const contacts = docs.contact.draft.filter(c => c.enabled && c.value.trim() && !contactProblem(c));
+  $('tv-code').hidden = !contacts.length;
+  $('tv-contacts').replaceChildren(...contacts.map(c => el('div', {}, contactIcon(c.type), el('span', {}, el('small', {dir: 'auto', textContent: c.label.trim() || t(CONTACTS[c.type].name)}), el('b', {dir: 'ltr', textContent: contactShown(c)})))));
+  $('tv-note').textContent = contacts.length ? t('هكذا تظهر صفحة «تواصل معنا». يفتح الرمز على الهاتف الوسيلة المختارة بالريموت.') : t('كل شيء مخفي، فزر «تواصل معنا» لا يظهر على التلفاز.');
 }
 function tickClock() { document.querySelector('.tv-clock').textContent = new Date().toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); }
 
@@ -543,7 +660,7 @@ function rightBoxes(rights, onchange) {
 }
 const chosen = node => [...node.querySelectorAll('.rights input:checked')].map(box => box.value);
 const ACTIONS = {
-  ads: () => t('نشر تعديلات الشريط'), apps: () => t('نشر تعديلات المتجر'), upload: d => t('رفع الملف {0}', d), official: d => t('جعل {0} النسخة الرسمية', d),
+  ads: () => t('نشر تعديلات الشريط'), apps: () => t('نشر تعديلات المتجر'), contact: () => t('نشر وسائل التواصل'), upload: d => t('رفع الملف {0}', d), official: d => t('جعل {0} النسخة الرسمية', d),
   'user-add': d => t('أضاف المستخدم {0}', d), 'user-edit': d => t('عدّل صلاحيات {0}', d), 'user-password': d => t('غيّر كلمة سر {0}', d), 'user-delete': d => t('حذف المستخدم {0}', d),
   transfer: d => t('نقل ملكية اللوحة إلى {0}', d), 'transfer-leave': d => t('سلّم اللوحة إلى {0} وغادرها', d),
   password: () => t('غيّر كلمة سره'), link: () => t('استعاد اللوحة بحساب GitHub'), 'link-app': () => t('ربط اللوحة بـ GitHub ربطًا دائمًا')
@@ -728,6 +845,11 @@ $('add-ad').addEventListener('click', () => {
 $('add-app').addEventListener('click', () => {
   docs.apps.draft.push(Object.fromEntries(APP_FIELDS.map(key => [key, ''])));
   renderApps(); edited(); $('app-list').lastElementChild.querySelector('input').focus();
+});
+$('add-contact').addEventListener('click', () => {
+  const list = docs.contact.draft, type = Object.keys(CONTACTS).find(key => !list.some(c => c.type === key)) || 'website';
+  list.push({type, label: '', value: '', enabled: true});
+  renderContacts(); edited(); $('contact-list').lastElementChild.querySelector('select').focus();
 });
 document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => openPage(button.dataset.page)));
 tickClock();

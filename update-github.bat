@@ -15,13 +15,15 @@ set "GIT_COMMITTER_EMAIL=Dali-jobrane@users.noreply.github.com"
 if exist "C:\Program Files\Java\jdk-17\bin\java.exe" set "JAVA_HOME=C:\Program Files\Java\jdk-17"
 if exist "C:\Android\sdk\platforms" set "ANDROID_HOME=C:\Android\sdk"
 
-rem Files that version 2 replaced. They stay in the Git history.
+rem Files that later versions replaced. They stay in the Git history.
 if exist "app\src\main\java\com\electrosat\launcher\AppStore.java" del "app\src\main\java\com\electrosat\launcher\AppStore.java"
 if exist "app\src\main\res\drawable\home_apps.xml" del "app\src\main\res\drawable\home_apps.xml"
 if exist "app\src\main\res\drawable\launcher_settings.xml" del "app\src\main\res\drawable\launcher_settings.xml"
 if exist "app\src\main\res\drawable\launcher_tune.xml" del "app\src\main\res\drawable\launcher_tune.xml"
 if exist "app\src\main\res\drawable\tv_widget.xml" del "app\src\main\res\drawable\tv_widget.xml"
 if exist "app\src\main\res\drawable-nodpi\electro_logo.png" del "app\src\main\res\drawable-nodpi\electro_logo.png"
+if exist "app\src\main\res\drawable-nodpi\contact_qr.png" del "app\src\main\res\drawable-nodpi\contact_qr.png"
+if exist "app\src\main\java\com\electrosat\launcher\Announcements.java" del "app\src\main\java\com\electrosat\launcher\Announcements.java"
 
 echo [1/4] Building the APK. This can take a few minutes...
 call gradlew.bat assembleRelease >> "%LOG%" 2>&1
@@ -42,10 +44,12 @@ if errorlevel 1 set "ERR=Could not return to the main branch"
 if errorlevel 1 goto failed
 
 :save
-rem The dashboard owns these two files, so the GitHub copies win.
+rem The dashboard owns these files, so the GitHub copies win.
 git checkout -q origin/main -- announcements.json >> "%LOG%" 2>&1
 git cat-file -e origin/main:catalog.json >nul 2>nul
 if not errorlevel 1 git checkout -q origin/main -- catalog.json >> "%LOG%" 2>&1
+git cat-file -e origin/main:contact.json >nul 2>nul
+if not errorlevel 1 git checkout -q origin/main -- contact.json >> "%LOG%" 2>&1
 git add -A >> "%LOG%" 2>&1
 git diff --cached --quiet
 if not errorlevel 1 goto push

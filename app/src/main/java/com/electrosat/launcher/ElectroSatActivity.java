@@ -13,6 +13,8 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Toast;
 
+import java.util.List;
+
 /** The launcher. It owns the parts and decides which one the remote is talking to. */
 public final class ElectroSatActivity extends Activity {
     private static final String REPO = "Dali-jobrane/electro-sat-launcher";
@@ -24,7 +26,8 @@ public final class ElectroSatActivity extends Activity {
     private Layers layers;
     private StoreEngine store;
     private Updater updater;
-    private Announcements announcements;
+    private LiveFile<AnnouncementFeed> announcements;
+    private LiveFile<List<Contact>> contacts;
     private DeviceStatus device;
     private Toast message;
     private int releasedKey = -1;
@@ -45,7 +48,8 @@ public final class ElectroSatActivity extends Activity {
         home = new Home(this, library);
         layers = new Layers(this, home, home::focusFirst);
         layers.setLayoutDirection(getResources().getConfiguration().getLayoutDirection());
-        announcements = new Announcements(Language.prefs(this), repo, home.ticker);
+        announcements = new LiveFile<>(Language.prefs(this), "announcements_json", repo, "announcements.json", AnnouncementFeed::parse, home.ticker::show);
+        contacts = new LiveFile<>(Language.prefs(this), "contact_json", repo, "contact.json", Contact::parse, this::onContactsChanged);
         device = new DeviceStatus(this, home::showStatus, library::reload);
         setContentView(layers);
         home.render();
@@ -67,6 +71,7 @@ public final class ElectroSatActivity extends Activity {
         super.onResume();
         hideBars();
         announcements.onResume();
+        contacts.onResume();
         store.onResume();
         updater.onResume();
         for (Layer layer : layers.all()) layer.onResume();
@@ -76,6 +81,8 @@ public final class ElectroSatActivity extends Activity {
         for (Layer layer : layers.all()) layer.onPause();
         home.stopMoving();
         announcements.onPause();
+        home.ticker.stop();
+        contacts.onPause();
         store.onPause();
         updater.onPause();
         super.onPause();
@@ -89,6 +96,7 @@ public final class ElectroSatActivity extends Activity {
     @Override protected void onDestroy() {
         store.close();
         announcements.close();
+        contacts.close();
         library.close();
         super.onDestroy();
     }
@@ -154,6 +162,13 @@ public final class ElectroSatActivity extends Activity {
     void openUpdate() { layers.open(new SettingsPage(this, true)); }
 
     void openContact() { layers.open(new ContactPage(this)); }
+
+    List<Contact> contacts() { return contacts.value() == null ? Contact.FIRST : contacts.value(); }
+
+    private void onContactsChanged(List<Contact> list) {
+        home.showContact(!list.isEmpty());
+        for (Layer layer : layers.all()) if (layer instanceof ContactPage) ((ContactPage) layer).fill();
+    }
 
     void openOptions(AppInfo app, boolean isTv) {
         boolean favorite = library.isFavorite(app);
