@@ -640,6 +640,12 @@ $('copy-login').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('login-text').textContent); $('copy-login').textContent = t('نُسخ'); }
   catch (_) { getSelection().selectAllChildren($('login-text')); }
 });
+for (const button of document.querySelectorAll('.copy-app')) button.addEventListener('click', async () => {
+  const link = button.parentElement.querySelector('a').href;
+  try { await navigator.clipboard.writeText(link); button.textContent = t('نُسخ'); }
+  catch (_) { prompt(t('نسخ الرابط'), link); }
+  setTimeout(() => { button.textContent = t('نسخ الرابط'); }, 2500);
+});
 $('hide-login').addEventListener('click', () => { $('new-login').hidden = true; $('login-text').textContent = ''; });
 const drawNewRights = rights => { $('add-rights').querySelector('.rights')?.remove(); $('add-rights').append(rightBoxes(rights)); };
 drawNewRights(['ads']);
@@ -656,6 +662,7 @@ function switchLanguage(to) {
   drawNewRights(chosen($('add-user')));
   showPassword($('password').type === 'text');
   $('copy-login').textContent = t('نسخ');
+  for (const button of document.querySelectorAll('.copy-app')) button.textContent = t('نسخ الرابط');
   for (const id of ['gate-status', 'user-status', 'account-status', 'version-status']) say(id, '');
   if (!session) return;
   announce('');

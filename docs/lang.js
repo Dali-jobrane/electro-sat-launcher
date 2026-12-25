@@ -213,5 +213,9 @@ const WORDS = {
   'أثبت أنك صاحب الحساب': ['Prouvez que vous êtes le titulaire du compte', 'Prove that you hold the account'],
   'برمز مؤقت من GitHub، ثم اختر كلمة سر جديدة. لا يتغيّر المستخدمون.': ['avec un jeton temporaire de GitHub, puis choisissez un nouveau mot de passe. Les utilisateurs ne changent pas.', 'with a temporary GitHub token, then choose a new password. The users stay the same.'],
   'افتح صفحة الرمز في GitHub': ['Ouvrez la page du jeton sur GitHub', 'Open the token page on GitHub'],
-  'الرمز المؤقت': ['Jeton temporaire', 'Temporary token']
+  'الرمز المؤقت': ['Jeton temporaire', 'Temporary token'],
+  'تطبيق Electro-Sat': ['Application Electro-Sat', 'Electro-Sat app'],
+  'آخر نسخة رسمية، لأندرويد والتلفاز': ['Dernière version officielle, pour Android et TV', 'Latest official version, for Android and TV'],
+  'تنزيل التطبيق': ['Télécharger l’application', 'Download the app'],
+  'نسخ الرابط': ['Copier le lien', 'Copy the link']
 };

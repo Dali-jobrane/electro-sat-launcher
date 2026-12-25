@@ -40,6 +40,9 @@ input::placeholder,textarea::placeholder{color:#76839a}
 #add-user .rights label{background:var(--surface)}
 .rights input[type=checkbox]{width:42px;height:26px;border-radius:13px;background-image:radial-gradient(circle at 13px 50%,var(--soft) 0 8px,transparent 9px)}
 .rights input[type=checkbox]:checked{background-image:radial-gradient(circle at calc(100% - 13px) 50%,var(--ink) 0 8px,transparent 9px)}
+.get-app{display:grid;gap:14px;background:var(--surface);border-radius:16px;padding:18px}
+.get-app p{display:grid;margin:0}
+.button{display:inline-flex;align-items:center;min-height:44px;border-radius:22px;padding:6px 22px;background:var(--signal);color:var(--ink);font-weight:700;font-size:15px;text-decoration:none}
 .person{display:grid;justify-items:start}
 .link-tools button{white-space:normal}
 .person b{font-size:18px;color:var(--cream)}

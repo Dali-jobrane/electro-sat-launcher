@@ -1,6 +1,6 @@
 # Electro-Sat Android TV Launcher
 
-A home screen for Android TV boxes, in Arabic, French and English. Version 2 was written from scratch around one idea: the upper part of the screen always shows whatever has the focus, in that app's own colour, and everything else is one press away.
+A home screen for Android TV boxes, in Arabic, French and English. It was written from scratch around one idea: the upper part of the screen always shows whatever has the focus, in that app's own colour, and everything else is one press away.
 
 Build with `gradlew.bat assembleRelease`. The APK is written to `app/build/outputs/apk/release/`.
 
@@ -14,6 +14,8 @@ Build with `gradlew.bat assembleRelease`. The APK is written to `app/build/outpu
 - `Updater` looks for a new release twice a day and shows it on the home screen. It installs only when asked.
 - All words are in `res/values`, `res/values-ar` and `res/values-fr`. Add each new one to all three.
 - The WhatsApp number is in `ContactPage` and in the code `drawable-nodpi/contact_qr.png`; change both together.
+
+1.0.0 (code 32) is the first public version. The test versions before it had higher names, up to 2.0.1, so a box that still has one must be updated by hand; the version code keeps rising so that 1.0.0 installs over them.
 
 Publish each APK as a GitHub Release named `v` plus its version, with the asset `Electro-Sat-Launcher.apk`.
 
@@ -37,7 +39,7 @@ One **نشر** button publishes everything that changed, **السجل** brings b
 
 While it is on screen, the launcher asks GitHub every 10 seconds for the newest commit and reads this file from it (every minute before 1.2.2, with up to five minutes of server caching), and keeps the last copy when offline. `active` shows or hides the bar, `style` sets `size` (`small`, `medium`, `large`) and `speed` (`slow`, `normal`, `fast`), and `items` holds up to 10 messages with `enabled`, `label`, `message` and `color` (`gold`, `red`, `green`, `blue`). The messages run as an endless news-style ticker until `active` is `false`.
 
-The top-level `enabled`, `label` and `message` are for launcher 1.1.0 and earlier. Version 1.2.0 ignores them when `items` is present.
+The top-level `enabled`, `label` and `message` are for early test versions. The launcher ignores them when `items` is present.
 
 ## App store
 
