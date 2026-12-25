@@ -230,7 +230,7 @@ const WORDS = {
   'وسائل التواصل': ['Moyens de contact', 'Contact details'],
   'وسيلة جديدة': ['Ajouter', 'Add'],
   'تواصل معنا': ['Nous contacter', 'Contact us'],
-  'تظهر في صفحة «تواصل معنا» بهذا الترتيب، على الأجهزة التي عليها النسخة 1.1.0 أو أحدث. لا يرى هذا القسم إلا مالك اللوحة.': ['Affichés dans cet ordre sur la page « Nous contacter » des appareils en version 1.1.0 ou plus récente. Seul le propriétaire voit cette section.', 'Shown in this order on the “Contact us” page of devices with version 1.1.0 or newer. Only the owner sees this section.'],
+  'تظهر في صفحة «تواصل معنا» بهذا الترتيب، على الأجهزة التي عليها النسخة 1.0.1 أو أحدث. لا يرى هذا القسم إلا مالك اللوحة.': ['Affichés dans cet ordre sur la page « Nous contacter » des appareils en version 1.0.1 ou plus récente. Seul le propriétaire voit cette section.', 'Shown in this order on the “Contact us” page of devices with version 1.0.1 or newer. Only the owner sees this section.'],
   'كل شيء مخفي، فزر «تواصل معنا» لا يظهر على التلفاز.': ['Tout est masqué : le bouton « Nous contacter » n’apparaît pas sur la TV.', 'Everything is hidden, so the “Contact us” button is not shown on the TV.'],
   'هكذا تظهر صفحة «تواصل معنا». يفتح الرمز على الهاتف الوسيلة المختارة بالريموت.': ['La page « Nous contacter ». Le code ouvre sur le téléphone le contact choisi avec la télécommande.', 'The “Contact us” page. The code opens on a phone whichever contact the remote is on.'],
   'اكتبها أو أخفها.': ['Remplissez ce contact ou masquez-le.', 'Fill this in or hide it.'],

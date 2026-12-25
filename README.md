@@ -43,7 +43,7 @@ The top-level `enabled`, `label` and `message` are for early test versions. The 
 
 ## contact.json
 
-The owner edits it in **التواصل**; the Worker refuses it to everyone else. `links` holds up to 12 contacts in the order shown, each with `type` (`whatsapp`, `phone`, `facebook`, `instagram`, `tiktok`, `youtube`, `telegram`, `website`, `email`), `value`, an optional `label` and `enabled`. Launcher 1.1.0 and later shows the enabled ones, within seconds, and hides **Contact us** when there are none. Launcher 1.0.0 always shows the first WhatsApp number.
+The owner edits it in **التواصل**; the Worker refuses it to everyone else. `links` holds up to 12 contacts in the order shown, each with `type` (`whatsapp`, `phone`, `facebook`, `instagram`, `tiktok`, `youtube`, `telegram`, `website`, `email`), `value`, an optional `label` and `enabled`. Launcher 1.0.1 and later shows the enabled ones, within seconds, and hides **Contact us** when there are none. Launcher 1.0.0 always shows the first WhatsApp number.
 
 ## App store
 
