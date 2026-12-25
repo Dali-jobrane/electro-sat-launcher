@@ -4,55 +4,7 @@
       "type": "whatsapp",
       "label": "",
       "value": "+216 21 073 516",
-      "enabled": true
-    },
-    {
-      "type": "phone",
-      "label": "خدمة الزبائن",
-      "value": "+216 21 073 516",
-      "enabled": true
-    },
-    {
-      "type": "facebook",
-      "label": "",
-      "value": "https://facebook.com/example",
-      "enabled": true
-    },
-    {
-      "type": "instagram",
-      "label": "",
-      "value": "https://instagram.com/hidden",
       "enabled": false
-    },
-    {
-      "type": "tiktok",
-      "label": "",
-      "value": "https://tiktok.com/@example",
-      "enabled": true
-    },
-    {
-      "type": "youtube",
-      "label": "",
-      "value": "https://www.youtube.com/@example",
-      "enabled": true
-    },
-    {
-      "type": "telegram",
-      "label": "",
-      "value": "https://t.me/example",
-      "enabled": true
-    },
-    {
-      "type": "website",
-      "label": "",
-      "value": "https://my-menu.tn/",
-      "enabled": true
-    },
-    {
-      "type": "email",
-      "label": "",
-      "value": "test@example.com",
-      "enabled": true
     }
   ]
 }
