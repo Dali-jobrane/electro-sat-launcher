@@ -17,7 +17,9 @@ Build with `gradlew.bat assembleRelease`. The APK is written to `app/build/outpu
 
 Publish each APK as a GitHub Release named `v` plus its version, with the asset `Electro-Sat-Launcher.apk`.
 
-## Announcements dashboard
+## Dashboard
+
+Four sections: the announcement bar, the store's apps, the launcher's versions and the account. One **نشر** button publishes everything that changed; **السجل** brings back an earlier publication. An APK can be uploaded from the page into `apps/` (up to 30 MB).
 
 `docs/` is a static dashboard for GitHub Pages (Settings → Pages → Deploy from a branch → `gh-pages` / root). It is free and has no server. Anyone can open the page, but it can only save with a GitHub token that has write access to this repository.
 
@@ -37,4 +39,4 @@ The top-level `enabled`, `label` and `message` are for launcher 1.1.0 and earlie
 
 ## Releases
 
-On the owner's computer, double-click `update-github.bat`. It builds the APK with the local signing key, pushes the code to `main`, publishes `docs/` to the `gh-pages` branch, and puts the APK in the `apk-build` branch, ready to be attached to a release. It never overwrites `announcements.json` or `catalog.json`, because the dashboard owns them. Raise `versionName` and `versionCode` for each release, publish it as a pre-release, test it on one TV, then clear "Set as a pre-release" to offer it to everyone.
+On the owner's computer, double-click `update-github.bat`. It builds the APK with the local signing key, pushes the code to `main`, publishes `docs/` to the `gh-pages` branch, and puts the APK in the `apk-build` branch, ready to be attached to a release. It never overwrites `announcements.json` or `catalog.json`, because the dashboard owns them. Raise `versionName` and `versionCode` for each release, publish it as a pre-release, test it on one TV, then press **اجعلها النسخة الرسمية** on the dashboard's versions page (or clear "Set as a pre-release") to offer it to everyone.

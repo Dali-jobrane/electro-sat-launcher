@@ -7,21 +7,22 @@ if (window.top !== window.self) { document.documentElement.remove(); throw new E
 const OWNER = 'Dali-jobrane';
 const REPO = 'electro-sat-launcher';
 const API = 'https://api.github.com';
-const VAULT = 'electro-sat-dashboard-vault';
-const VAULT_ROUNDS = 600000;   // the first version of the dashboard kept the token on each device
 const LOGIN_FILE = 'login.json';
 const LOGIN_ROUNDS = 1000000;
 const MIN_PASSWORD = 16;
+const MAX_UPLOAD = 30 * 1024 * 1024;
 const LOCK_AFTER = 15 * 60 * 1000;
 const MAX_ITEMS = 10;
 const COLORS = {gold: ['ذهبي', '#ffc45a'], red: ['أحمر', '#ff7a6b'], green: ['أخضر', '#6fdc97'], blue: ['أزرق', '#7dbbff']};
-const SIZES = {small: [24, 13], medium: [32, 16], large: [42, 20]};
-const SPEEDS = {slow: 45, normal: 70, fast: 110};
+const SIZES = {small: [24, 13, 'صغير'], medium: [32, 16, 'متوسط'], large: [42, 20, 'كبير']};
+const SPEEDS = {slow: [45, 'بطيئة'], normal: [70, 'عادية'], fast: [110, 'سريعة']};
 const FILES = {ads: 'announcements.json', apps: 'catalog.json'};
+const PAGES = ['ads', 'apps', 'versions', 'account'];
 
 const $ = id => document.getElementById(id);
 const encoder = new TextEncoder();
-let token = null, page = 'ads', busy = false, lastUse = Date.now();
+let token = null, page = 'ads', busy = false, lastUse = Date.now(), lastLoad = 0;
+let notice = null;     // the result of the last action, shown until the next edit
 const docs = {ads: null, apps: null};   // each: {draft, saved, sha}
 let account = null;    // the contents of login.json, or null when there is none yet
 let renewal = null;    // the user name and password to keep when an expired token is replaced
@@ -62,12 +63,6 @@ async function saveAccount(user, password) {
     message: 'Update dashboard sign-in', branch: 'main', sha, content: toBase64(encoder.encode(pretty(box)))
   })});
   account = box;
-  localStorage.removeItem(VAULT);
-}
-async function openVault(password) {
-  const box = JSON.parse(localStorage.getItem(VAULT));
-  const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: fromBase64(box.iv)}, await deriveKey(password, fromBase64(box.salt), VAULT_ROUNDS), fromBase64(box.data));
-  return new TextDecoder().decode(plain);
 }
 
 /* ---------- GitHub ---------- */
@@ -96,7 +91,7 @@ function explain(error) {
   if (error.message === 'owner') return 'هذا الرمز ليس لحساب ' + OWNER + '.';
   if (error.status === 401) return 'انتهى الربط مع GitHub أو أُلغي. اربط اللوحة من جديد.';
   if (error.status === 403 || error.status === 404) return 'الربط مع GitHub لا يسمح بالكتابة على ' + REPO + '. راجع خطوتي المستودع والصلاحية.';
-  if (error.status === 409 || error.status === 422) return 'تغيّر الملف في GitHub منذ فتحته. اضغط «تراجع» لتحميل آخر نسخة ثم أعد التعديل.';
+  if (error.status === 409 || error.status === 422) return 'عُدّل من جهاز آخر منذ فتحته. اضغط «تراجع» لتحميل آخر نسخة ثم أعد التعديل.';
   if (error.status) return 'رد GitHub بخطأ ' + error.status + '. حاول بعد قليل.';
   return 'تعذر الاتصال بـ GitHub. تحقق من الإنترنت ثم أعد المحاولة.';
 }
@@ -142,6 +137,7 @@ const codecs = {
     empty: {apps: []}
   }
 };
+const changed = () => Object.keys(FILES).filter(dirty);
 const dirty = key => !!docs[key] && pretty(codecs[key].write(docs[key].draft)) !== docs[key].saved;
 async function load(key) {
   let raw = codecs[key].empty, sha;
@@ -153,6 +149,14 @@ async function load(key) {
   const draft = codecs[key].read(raw);
   docs[key] = {draft, sha, saved: pretty(codecs[key].write(draft))};
 }
+function linkProblem(value) {
+  let url;
+  try { url = new URL(value.trim()); } catch (_) { return 'الرابط غير مكتمل. يجب أن يبدأ بـ https.'; }
+  if (url.protocol !== 'https:') return 'يجب أن يبدأ الرابط بـ https.';
+  // "https://name.apk" is a file name typed as a site: no such address exists.
+  if (/\.apk$/i.test(url.hostname) || !url.hostname.includes('.')) return 'هذا اسم ملف وليس عنوان موقع. انسخ الرابط كاملًا من المتصفح.';
+  return '';
+}
 function problem(key) {
   if (key === 'ads') {
     const {items, active} = docs.ads.draft;
@@ -162,20 +166,21 @@ function problem(key) {
     if (active && !items.some(item => item.enabled)) return 'فعّل إعلانًا واحدًا على الأقل، أو أوقف الشريط.';
     return '';
   }
-  const https = value => { try { return new URL(value).protocol === 'https:'; } catch (_) { return false; } };
   for (const [i, a] of docs.apps.draft.entries()) {
     if (!a.name.trim()) return `أدخل اسم التطبيق ${i + 1}.`;
     if (docs.apps.draft.findIndex(b => b.name.trim() === a.name.trim()) !== i) return `الاسم «${a.name.trim()}» مكرر.`;
-    if (!https(a.apkUrl) || (a.iconUrl && !https(a.iconUrl))) return `روابط التطبيق ${i + 1} يجب أن تبدأ بـ https.`;
+    const link = linkProblem(a.apkUrl) || (a.iconUrl && linkProblem(a.iconUrl));
+    if (link) return `«${a.name.trim()}»: ${link}`;
   }
   return '';
 }
 
 /* ---------- screens ---------- */
 function showGate(message = '', kind = '', form = '') {
+  if ($('history').open) $('history').close();
   $('app').hidden = true; $('gate').hidden = false;
-  form = form || (account ? 'login' : localStorage.getItem(VAULT) ? 'unlock' : 'setup');
-  for (const id of ['login', 'unlock', 'setup']) $(id).hidden = id !== form;
+  form = form || (account ? 'login' : 'setup');
+  for (const id of ['login', 'setup']) $(id).hidden = id !== form;
   $('relink').hidden = form === 'setup';
   $(form).querySelector('input').focus();
   say('gate-status', message, kind);
@@ -184,9 +189,12 @@ function lock(message = '') { token = null; showGate(message); }
 function openPage(key) {
   page = key;
   document.querySelectorAll('[data-page]').forEach(b => { if (b.dataset.page === key) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  for (const name of ['ads', 'apps', 'account']) $(name).hidden = name !== key;
-  $('footer').hidden = key === 'account';
+  for (const name of PAGES) $(name).hidden = name !== key;
+  $('preview').hidden = !FILES[key];
+  document.querySelector('.desk').classList.toggle('solo', !FILES[key]);
+  $('tv-home').hidden = key !== 'ads'; $('tv-store').hidden = key !== 'apps';
   $('account-title').textContent = account ? 'تغيير اسم المستخدم وكلمة السر' : 'اختر اسم مستخدم وكلمة سر';
+  if (key === 'versions') loadVersions();
   refresh(); restartPreview();
 }
 async function enter(secret) {
@@ -194,18 +202,28 @@ async function enter(secret) {
   token = secret;
   try { for (const key of Object.keys(FILES)) if (!dirty(key)) await load(key); }
   catch (error) { token = null; throw error; }
-  lastUse = Date.now();
+  lastUse = lastLoad = Date.now();
   $('gate').hidden = true; $('app').hidden = false;
   render(); openPage(account ? page : 'account');
 }
 function refresh() {
-  if (page === 'account') return;
-  const changed = dirty(page);
-  $('publish').disabled = busy || !changed;
-  $('discard').disabled = busy;
-  if (!busy) say('status', changed ? 'لديك تعديلات لم تُنشر.' : 'كل شيء منشور.');
+  const waiting = changed();
+  // The bar is there only while it has something to say or to do.
+  $('footer').hidden = !waiting.length && !notice;
+  $('publish').hidden = $('discard').hidden = !waiting.length;
+  $('publish').disabled = $('discard').disabled = busy;
+  if (notice) say('status', ...notice);
+  else if (waiting.length) say('status', waiting.length > 1 ? 'تعديلات في الشريط والمتجر لم تُنشر.' : waiting[0] === 'ads' ? 'تعديلات في الشريط لم تُنشر.' : 'تعديلات في المتجر لم تُنشر.');
+  else say('status', '');
 }
-function edited() { refresh(); restartPreview(); }
+let noticeTimer = 0;
+function announce(text, kind = '') {
+  notice = text ? [text, kind] : null;
+  clearTimeout(noticeTimer);
+  if (kind === 'good') noticeTimer = setTimeout(() => { notice = null; refresh(); }, 6000);
+  refresh();
+}
+function edited() { announce(''); restartPreview(); }
 function render() { renderAds(); renderApps(); restartPreview(); }
 
 function field(title, input, extra) { return el('label', {}, title, input, ...(extra ? [extra] : [])); }
@@ -220,58 +238,204 @@ function itemState(item) {
   return docs.ads.draft.active ? ['يظهر الآن', 'live'] : ['جاهز، والشريط متوقف', ''];
 }
 function move(list, from, to, redraw) { list.splice(to, 0, list.splice(from, 1)[0]); redraw(); edited(); }
+function choice(name, options, value, pick, className = '') {
+  return el('div', {className: 'choice ' + className}, ...options.map(([key, label, color]) => {
+    const input = el('input', {type: 'radio', name, value: key, checked: key === value});
+    input.addEventListener('change', () => pick(key));
+    const face = el('span', {textContent: color ? '' : label});
+    if (color) { face.style.setProperty('--c', color); input.setAttribute('aria-label', label); }
+    return el('label', {}, input, face);
+  }));
+}
+function tools(list, i, redraw, what) {
+  const step = (sign, title, to) => {
+    const button = el('button', {type: 'button', textContent: sign, disabled: to < 0 || to >= list.length, onclick: () => move(list, i, to, redraw)});
+    button.setAttribute('aria-label', title);
+    return button;
+  };
+  return [step('↑', 'تقديم ' + what, i - 1), step('↓', 'تأخير ' + what, i + 1),
+    el('button', {type: 'button', className: 'danger', textContent: 'حذف', onclick: () => { list.splice(i, 1); redraw(); edited(); }})];
+}
 function renderAds() {
   const draft = docs.ads.draft, list = $('ad-list');
-  $('active').checked = draft.active; $('size').value = draft.size; $('speed').value = draft.speed;
+  $('active').checked = draft.active;
+  $('active-note').textContent = draft.active ? 'يظهر أسفل الشاشة على كل الأجهزة' : 'متوقف، والشاشة بلا شريط';
+  const pick = key => value => { draft[key] = value; edited(); };
+  $('size').replaceChildren($('size').firstElementChild, choice('size', Object.entries(SIZES).map(([k, v]) => [k, v[2]]), draft.size, pick('size')));
+  $('speed').replaceChildren($('speed').firstElementChild, choice('speed', Object.entries(SPEEDS).map(([k, v]) => [k, v[1]]), draft.speed, pick('speed')));
   $('add-ad').disabled = draft.items.length >= MAX_ITEMS;
   list.replaceChildren(...draft.items.map((item, i) => {
-    const chip = el('span', {className: 'chip'});
-    const mark = () => { const [text, kind] = itemState(item); chip.textContent = text; chip.className = 'chip ' + kind; };
+    const card = el('article'), state = el('span'), count = el('small', {className: 'count'});
+    const mark = () => {
+      const [text, kind] = itemState(item);
+      state.textContent = text; state.className = 'state ' + kind;
+      card.style.setProperty('--c', COLORS[item.color][1]);
+      card.classList.toggle('off', !item.enabled);
+      count.textContent = `${item.message.length} من 500`;
+    };
     const on = el('input', {type: 'checkbox', checked: item.enabled});
+    on.setAttribute('aria-label', `تشغيل الإعلان ${i + 1}`);
     on.addEventListener('change', () => { item.enabled = on.checked; mark(); edited(); });
-    const count = el('small', {className: 'count'});
-    const tally = () => { count.textContent = `${item.message.length} / 500`; mark(); };
-    const color = el('select', {}, ...Object.entries(COLORS).map(([value, [name]]) => el('option', {value, textContent: name})));
-    const up = el('button', {type: 'button', textContent: '↑', ariaLabel: 'تقديم الإعلان', disabled: i === 0, onclick: () => move(draft.items, i, i - 1, renderAds)});
-    const down = el('button', {type: 'button', textContent: '↓', ariaLabel: 'تأخير الإعلان', disabled: i === draft.items.length - 1, onclick: () => move(draft.items, i, i + 1, renderAds)});
-    const remove = el('button', {type: 'button', className: 'danger', textContent: 'حذف', onclick: () => { draft.items.splice(i, 1); renderAds(); edited(); }});
-    const message = bind(el('textarea', {rows: 2, maxLength: 500, dir: 'auto', placeholder: 'اكتب العرض أو الخبر هنا'}), item, 'message', tally);
-    tally();
-    return el('article', {className: 'panel'},
-      el('div', {className: 'item-head'}, el('label', {}, on, `إعلان ${i + 1}`), chip, up, down, remove),
-      field('النص', message, count),
+    card.append(
+      el('div', {className: 'row'}, on, state, ...tools(draft.items, i, renderAds, 'الإعلان')),
+      field('نص الإعلان', bind(el('textarea', {rows: 2, maxLength: 500, dir: 'auto', placeholder: 'اكتب العرض أو الخبر هنا'}), item, 'message', mark), count),
       el('div', {className: 'fields'},
-        field('العنوان', bind(el('input', {maxLength: 16, dir: 'auto', placeholder: 'OFFERS'}), item, 'label')),
-        field('اللون', bind(color, item, 'color'))));
+        field('الكلمة الملوّنة قبله', bind(el('input', {maxLength: 16, dir: 'auto', placeholder: 'OFFERS'}), item, 'label')),
+        el('fieldset', {}, el('legend', {textContent: 'لونها'}),
+          choice('color-' + i, Object.entries(COLORS).map(([k, v]) => [k, ...v]), item.color, value => { item.color = value; mark(); edited(); }, 'swatches'))));
+    mark();
+    return card;
   }));
-  if (!draft.items.length) list.append(el('p', {className: 'empty', textContent: 'لا توجد إعلانات. أضف أول إعلان.'}));
+  if (!draft.items.length) list.append(el('p', {className: 'empty', textContent: 'لا توجد إعلانات. أضف أول إعلان ليظهر الشريط.'}));
+}
+function appIcon(app) {
+  const box = el('span', {className: 'icon', textContent: ([...app.name.trim()][0] || '?').toUpperCase()});
+  if (app.iconUrl && !linkProblem(app.iconUrl)) {
+    const image = el('img', {alt: '', referrerPolicy: 'no-referrer', src: directLink(app.iconUrl.trim())});
+    image.addEventListener('load', () => box.replaceChildren(image));
+  }
+  return box;
 }
 function renderApps() {
   const apps = docs.apps.draft, list = $('app-list');
-  const text = (title, target, key, props = {}) => field(title, bind(el('input', props), target, key));
-  list.replaceChildren(...apps.map((app, i) => el('article', {className: 'panel'},
-    el('div', {className: 'item-head'}, el('b', {className: 'grow', textContent: `تطبيق ${i + 1}`}),
-      el('button', {type: 'button', textContent: '↑', ariaLabel: 'تقديم التطبيق', disabled: i === 0, onclick: () => move(apps, i, i - 1, renderApps)}),
-      el('button', {type: 'button', textContent: '↓', ariaLabel: 'تأخير التطبيق', disabled: i === apps.length - 1, onclick: () => move(apps, i, i + 1, renderApps)}),
-      el('button', {type: 'button', className: 'danger', textContent: 'حذف', onclick: () => { apps.splice(i, 1); renderApps(); edited(); }})),
-    text('الاسم', app, 'name', {maxLength: 80, dir: 'auto'}),
-    text('رابط التنزيل', app, 'apkUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}),
-    el('details', {open: !!(app.version || app.description || app.iconUrl)}, el('summary', {textContent: 'خيارات إضافية'}),
-      el('div', {className: 'fields'},
-        text('الإصدار: غيّره عند رفع نسخة أحدث ليظهر زر التحديث', app, 'version', {maxLength: 32, dir: 'ltr', placeholder: '1.0.0'}),
-        text('وصف قصير', app, 'description', {maxLength: 160, dir: 'auto'}),
-        text('رابط الأيقونة', app, 'iconUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}))))));
-  if (!apps.length) list.append(el('p', {className: 'empty', textContent: 'لا توجد تطبيقات بعد.'}));
+  list.replaceChildren(...apps.map((app, i) => {
+    const title = el('b', {dir: 'auto'}), warning = el('span', {className: 'warn'});
+    const open = el('a', {textContent: 'جرّب الرابط', target: '_blank', rel: 'noopener noreferrer'});
+    let icon = appIcon(app);
+    const mark = () => {
+      title.textContent = app.name.trim() || 'تطبيق بلا اسم';
+      const issue = app.apkUrl.trim() ? linkProblem(app.apkUrl) : '';
+      warning.textContent = issue; warning.hidden = !issue;
+      open.hidden = !app.apkUrl.trim() || !!issue;
+      if (!open.hidden) open.href = app.apkUrl.trim();
+      const next = appIcon(app); icon.replaceWith(next); icon = next;
+    };
+    const text = (name, key, props = {}, ...extra) => el('label', {}, name, bind(el('input', props), app, key, mark), ...extra);
+    const upload = el('button', {type: 'button', className: 'outline', textContent: 'ارفع APK من هذا الجهاز', onclick: () => pickFile(app)});
+    const card = el('article', {},
+      el('div', {className: 'row'}, el('span', {className: 'app-id state'}, icon, title), ...tools(apps, i, renderApps, 'التطبيق')),
+      text('الاسم', 'name', {maxLength: 80, dir: 'auto'}),
+      text('رابط التنزيل', 'apkUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}, warning),
+      el('div', {className: 'link-tools row'}, upload, open),
+      el('details', {open: !!(app.version || app.description || app.iconUrl)}, el('summary', {textContent: 'الإصدار والوصف والأيقونة'}),
+        el('div', {className: 'fields'},
+          text('الإصدار', 'version', {maxLength: 32, dir: 'ltr', placeholder: '1.0.0'}, el('small', {textContent: 'زده عند رفع نسخة أحدث ليظهر زر التحديث على الأجهزة.'})),
+          text('وصف قصير', 'description', {maxLength: 160, dir: 'auto'}),
+          text('رابط الأيقونة', 'iconUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}, el('small', {textContent: 'اختياري. بدونه يظهر أول حرف من الاسم.'})))));
+    mark();
+    return card;
+  }));
+  if (!apps.length) list.append(el('p', {className: 'empty', textContent: 'المتجر فارغ. أضف أول تطبيق باسمه ورابطه.'}));
 }
+
+/* ---------- uploading an APK ---------- */
+let uploadFor = null;
+function pickFile(app) { uploadFor = app; $('file').value = ''; $('file').click(); }
+$('file').addEventListener('change', async () => {
+  const file = $('file').files[0], app = uploadFor;
+  if (!file || !app || busy) return;
+  if (file.size > MAX_UPLOAD) { announce('الملف أكبر من 30 ميغابايت. ضع رابطًا له بدلًا من رفعه.', 'bad'); return; }
+  busy = true; announce('جارٍ رفع الملف… لا تغلق الصفحة.');
+  let result;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error('apk');
+    const base = (file.name.replace(/\.apk$/i, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'app').slice(0, 60);
+    // A new name each time, and a link to this exact commit: neither can be served from an old cache.
+    const name = `${base}-${Date.now().toString(36)}.apk`;
+    const saved = await api(filePath('apps/' + name), {method: 'PUT', body: JSON.stringify({message: 'Upload ' + name + ' from dashboard', branch: 'main', content: await fileBase64(file)})});
+    app.apkUrl = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${saved.commit.sha}/apps/${name}`;
+    if (!app.name.trim()) app.name = base;
+    result = ['رُفع الملف ووُضع رابطه. اضغط «نشر» ليظهر في المتجر.', ''];
+  } catch (error) { result = [error.message === 'apk' ? 'هذا الملف ليس تطبيق أندرويد (APK).' : explain(error), 'bad']; }
+  busy = false; if (docs.apps) renderApps(); restartPreview(); announce(...result);
+});
+const fileBase64 = file => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(file);
+});
+
+/* ---------- launcher versions ---------- */
+const when = value => new Date(value).toLocaleString('ar-TN', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'});
+async function loadVersions() {
+  say('version-status', 'جارٍ التحميل…');
+  try {
+    const list = (await api(`/repos/${OWNER}/${REPO}/releases?per_page=20`)).filter(release => !release.draft);
+    let official = 0;
+    try { official = (await api(`/repos/${OWNER}/${REPO}/releases/latest`)).id; } catch (error) { if (error.status !== 404) throw error; }
+    renderVersions(list, official);
+    say('version-status', '');
+  } catch (error) { say('version-status', explain(error), 'bad'); }
+}
+function renderVersions(list, official) {
+  $('version-list').replaceChildren(...list.map(release => {
+    const isOfficial = release.id === official, file = release.assets.find(asset => asset.name.endsWith('.apk'));
+    const downloads = release.assets.reduce((sum, asset) => sum + asset.download_count, 0);
+    const buttons = el('div', {className: 'row'});
+    if (!isOfficial && file) buttons.append(el('button', {type: 'button', className: 'outline', textContent: 'اجعلها النسخة الرسمية', onclick: event => makeOfficial(release, event.target)}));
+    if (file && file.browser_download_url.startsWith('https://github.com/')) buttons.append(el('a', {href: file.browser_download_url, textContent: 'تنزيل', rel: 'noopener noreferrer'}));
+    const card = el('article', {},
+      el('div', {className: 'row'}, el('span', {className: 'version-name', dir: 'ltr', textContent: release.tag_name.replace(/^v/, '')}),
+        el('span', {className: 'state ' + (isOfficial ? 'live' : ''), textContent: isOfficial ? 'الرسمية عند الزبائن' : release.prerelease ? 'تجريبية' : 'سابقة'})),
+      el('div', {className: 'facts'}, el('span', {textContent: when(release.published_at)}), el('span', {textContent: `مرات التنزيل: ${downloads}`})), buttons);
+    if (isOfficial) card.style.setProperty('--c', 'var(--good)');
+    return card;
+  }));
+  if (!list.length) $('version-list').append(el('p', {className: 'empty', textContent: 'لا توجد نسخ منشورة بعد.'}));
+}
+async function makeOfficial(release, button) {
+  const name = release.tag_name.replace(/^v/, '');
+  if (!confirm(`ستصبح ${name} النسخة الرسمية، وستعرض أجهزة الزبائن الأقدم منها التحديث إليها. هل جرّبتها على تلفاز وتريد المتابعة؟`)) return;
+  button.disabled = true; busy = true; say('version-status', 'جارٍ النشر…');
+  let failure = '';
+  try { await api(`/repos/${OWNER}/${REPO}/releases/${release.id}`, {method: 'PATCH', body: JSON.stringify({prerelease: false, make_latest: 'true'})}); }
+  catch (error) { failure = explain(error); }
+  busy = false; button.disabled = false;
+  if (failure) { say('version-status', failure, 'bad'); return; }
+  await loadVersions();
+  say('version-status', `${name} هي النسخة الرسمية الآن.`, 'good');
+}
+
+/* ---------- earlier publications ---------- */
+async function openHistory(key) {
+  $('history-title').textContent = key === 'ads' ? 'سجل الشريط' : 'سجل المتجر';
+  $('history-list').replaceChildren();
+  say('history-status', 'جارٍ التحميل…');
+  $('history').showModal();
+  try {
+    const list = await api(`/repos/${OWNER}/${REPO}/commits?sha=main&per_page=15&path=${FILES[key]}`);
+    $('history-list').replaceChildren(...list.map((entry, i) => el('button', {type: 'button', onclick: () => restore(key, entry)},
+      when(entry.commit.author.date), el('span', {textContent: i ? 'استرجاع' : 'المنشور الآن'}))));
+    say('history-status', list.length ? '' : 'لم يُنشر شيء بعد.');
+  } catch (error) { say('history-status', explain(error), 'bad'); }
+}
+async function restore(key, entry) {
+  say('history-status', 'جارٍ التحميل…');
+  try {
+    const file = await api(filePath(FILES[key]) + '?ref=' + encodeURIComponent(entry.sha));
+    docs[key].draft = codecs[key].read(JSON.parse(new TextDecoder().decode(fromBase64(file.content))));
+    $('history').close();
+    render();
+    announce(dirty(key) ? `وُضعت نسخة ${when(entry.commit.author.date)}. اضغط «نشر» لاعتمادها.` : '');
+  } catch (error) { say('history-status', explain(error), 'bad'); }
+}
+document.querySelectorAll('[data-history]').forEach(button => button.addEventListener('click', () => openHistory(button.dataset.history)));
+$('history-close').addEventListener('click', () => $('history').close());
 
 /* ---------- preview: same rules as AnnouncementBar.java ---------- */
 let previewFrame = 0;
 function restartPreview() {
   cancelAnimationFrame(previewFrame);
-  if (!docs.ads || $('app').hidden || $('ads').hidden) return;
+  if ($('app').hidden) return;
+  if (page === 'apps') { previewStore(); return; }
+  if (page !== 'ads') return;
   const draft = docs.ads.draft, strip = $('strip');
   const live = draft.active ? draft.items.filter(item => itemState(item)[1] === 'live') : [];
-  $('bar').hidden = !live.length; $('tv-empty').hidden = !!live.length;
+  $('bar').hidden = !live.length;
+  $('tv').style.setProperty('--lift', live.length ? SIZES[draft.size][0] + 'px' : '0px');
+  $('tv-note').textContent = live.length ? 'معاينة لشاشة التلفاز. الشريط مكبّر قليلًا هنا لتقرأه.' : draft.active ? 'لا يوجد إعلان مفعّل، فالشريط مخفي.' : 'الشريط متوقف، وهكذا تبدو الشاشة.';
   if (!live.length) return;
   const [height, size] = SIZES[draft.size];
   const rtlText = text => { const strong = text.match(/\p{L}/u); return !!strong && /[\u0590-\u08ff\ufb1d-\ufefc]/.test(strong[0]); };
@@ -291,12 +455,19 @@ function restartPreview() {
   let start = 0;
   const tick = now => {
     start = start || now;
-    const moved = (now - start) / 1000 * SPEEDS[draft.speed] % width;
+    const moved = (now - start) / 1000 * SPEEDS[draft.speed][0] % width;
     strip.style.transform = `translateX(${rtl ? moved : -moved}px)`;
     previewFrame = requestAnimationFrame(tick);
   };
   previewFrame = requestAnimationFrame(tick);
 }
+
+function previewStore() {
+  const apps = docs.apps.draft.filter(app => app.name.trim());
+  $('tv-apps').replaceChildren(...apps.slice(0, 8).map(app => el('div', {}, appIcon(app), el('b', {dir: 'auto', textContent: app.name.trim()}), el('em', {textContent: 'تثبيت'}))));
+  $('tv-note').textContent = apps.length ? 'هكذا يظهر المتجر على التلفاز.' : 'المتجر فارغ على التلفاز.';
+}
+function tickClock() { document.querySelector('.tv-clock').textContent = new Date().toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); }
 
 /* ---------- actions ---------- */
 async function working(form, task) {
@@ -319,10 +490,6 @@ $('login').addEventListener('submit', event => {
       setTimeout(() => showGate('كلمة السر صحيحة، لكن الربط مع GitHub انتهى. اربطه مرة واحدة وستبقى كلمة السر نفسها.', 'bad', 'setup'));
     }
   });
-});
-$('unlock').addEventListener('submit', event => {
-  event.preventDefault();
-  working($('unlock'), async () => enter(await openVault($('pass').value)));
 });
 $('setup').addEventListener('submit', event => {
   event.preventDefault();
@@ -365,31 +532,48 @@ $('account-form').addEventListener('submit', async event => {
   } catch (error) { say('account-status', explain(error), 'bad'); }
   busy = false; button.disabled = false;
 });
+$('reveal').addEventListener('click', () => {
+  const show = $('password').type === 'password';
+  $('password').type = show ? 'text' : 'password';
+  $('reveal').textContent = show ? 'إخفاء كلمة السر' : 'إظهار كلمة السر';
+  $('reveal').setAttribute('aria-pressed', show);
+});
 $('lock').addEventListener('click', () => lock());
 $('publish').addEventListener('click', async () => {
-  const key = page, issue = problem(key);
-  if (issue) { say('status', issue, 'bad'); return; }
-  const doc = docs[key], body = pretty(codecs[key].write(doc.draft));
-  busy = true; refresh(); say('status', 'جارٍ النشر…');
-  let result;
+  const keys = changed();
+  if (busy || !keys.length) return;
+  for (const key of keys) {
+    const issue = problem(key);
+    if (issue) { if (page !== key) openPage(key); announce(issue, 'bad'); return; }
+  }
+  busy = true; announce('جارٍ النشر…');
+  let result = ['نُشر. يصل إلى الأجهزة خلال ثوانٍ.', 'good'];
   try {
-    const saved = await api(filePath(FILES[key]), {method: 'PUT', body: JSON.stringify({
-      message: 'Update ' + FILES[key] + ' from dashboard', branch: 'main', sha: doc.sha, content: toBase64(encoder.encode(body))
-    })});
-    doc.sha = saved.content.sha; doc.saved = body;
-    result = [key === 'ads' ? 'نُشر. يصل إلى الأجهزة خلال ثوانٍ، وإلى الإصدارات القديمة خلال دقائق.' : 'نُشر. تظهر في متجر اللانشر خلال ثوانٍ، وفي الإصدارات القديمة خلال دقائق.', 'good'];
+    for (const key of keys) {
+      const doc = docs[key], body = pretty(codecs[key].write(doc.draft));
+      const saved = await api(filePath(FILES[key]), {method: 'PUT', body: JSON.stringify({
+        message: 'Update ' + FILES[key] + ' from dashboard', branch: 'main', sha: doc.sha, content: toBase64(encoder.encode(body))
+      })});
+      doc.sha = saved.content.sha; doc.saved = body;
+    }
   } catch (error) { result = [explain(error), 'bad']; }
-  busy = false; refresh(); say('status', ...result);
+  busy = false; announce(...result);
 });
-$('discard').addEventListener('click', async () => {
-  if (dirty(page) && !confirm('ستُحذف تعديلاتك غير المنشورة وتُحمّل آخر نسخة من GitHub. هل تتابع؟')) return;
-  busy = true; refresh(); say('status', 'جارٍ التحميل…');
+async function reloadAll() {
+  busy = true; announce('جارٍ التحميل…');
   let failure = '';
-  try { await load(page); render(); } catch (error) { failure = explain(error); }
-  busy = false; refresh(); if (failure) say('status', failure, 'bad');
+  try { for (const key of Object.keys(FILES)) await load(key); lastLoad = Date.now(); render(); } catch (error) { failure = explain(error); }
+  busy = false; announce(failure, 'bad');
+}
+$('discard').addEventListener('click', () => {
+  if (confirm('ستُحذف تعديلاتك غير المنشورة وتُحمّل آخر نسخة منشورة. هل تتابع؟')) reloadAll();
 });
+// Coming back to an open page shows what another device published meanwhile.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && token && !busy && !changed().length && Date.now() - lastLoad > 60000) reloadAll();
+});
+$('reload-versions').addEventListener('click', loadVersions);
 $('active').addEventListener('change', event => { docs.ads.draft.active = event.target.checked; renderAds(); edited(); });
-for (const key of ['size', 'speed']) $(key).addEventListener('change', event => { docs.ads.draft[key] = event.target.value; edited(); });
 $('add-ad').addEventListener('click', () => {
   docs.ads.draft.items.push({enabled: true, label: 'OFFERS', message: '', color: 'gold'});
   renderAds(); edited(); $('ad-list').lastElementChild.querySelector('textarea').focus();
@@ -400,11 +584,14 @@ $('add-app').addEventListener('click', () => {
 });
 document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => openPage(button.dataset.page)));
 for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { lastUse = Date.now(); }, true);
+tickClock();
 setInterval(() => {
+  tickClock();
   if (token && !busy && Date.now() - lastUse > LOCK_AFTER) lock('قُفلت اللوحة لعدم الاستخدام. تعديلاتك ما زالت هنا.');
 }, 10000);
-window.addEventListener('beforeunload', event => { if (dirty('ads') || dirty('apps')) event.preventDefault(); });
+window.addEventListener('beforeunload', event => { if (busy || changed().length) event.preventDefault(); });
 
+localStorage.removeItem('electro-sat-dashboard-vault');   // left by the first version of this page
 $('token-link').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
   name: 'Electro-Sat Dashboard', description: 'Edit announcements and apps for ' + REPO, target_name: OWNER, expires_in: '366', contents: 'write'
 });

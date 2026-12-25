@@ -41,6 +41,7 @@ final class Home extends FrameLayout {
     private final LinearLayout places;
     private final LinearLayout status;
     final AnnouncementBar ticker;
+    private View tvSettings;
     private View updatePlace;
     private AppInfo moving;
     private String focusedKey = TV;
@@ -149,7 +150,39 @@ final class Home extends FrameLayout {
         LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(-2, -2);
         timeParams.setMarginStart(Ui.u(16));
         bar.addView(time, timeParams);
+        tvSettings = tvSettingsButton();
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(Ui.u(44), Ui.u(44));
+        buttonParams.setMarginStart(Ui.u(14));
+        // On the right of the clock in every language, although Arabic mirrors the rest of the bar.
+        bar.addView(tvSettings, host.getResources().getConfiguration().getLayoutDirection() == LAYOUT_DIRECTION_RTL ? bar.indexOfChild(time) : -1, buttonParams);
         return bar;
+    }
+
+    /** Opens the TV's own settings. The only thing in the top bar the remote can reach. */
+    private View tvSettingsButton() {
+        ImageView button = Ui.icon(host, R.drawable.ic_gear, Ui.CREAM);
+        int inset = Ui.u(11);
+        button.setPadding(inset, inset, inset, inset);
+        button.setBackground(Ui.shape(0x1FFFFFFF, 22));
+        button.setId(View.generateViewId());
+        button.setContentDescription(host.getString(R.string.tv_settings));
+        button.setFocusable(true);
+        button.setClickable(true);
+        button.setNextFocusLeftId(button.getId());
+        button.setNextFocusRightId(button.getId());
+        button.setNextFocusUpId(button.getId());
+        button.setOnFocusChangeListener((v, focused) -> {
+            Ui.focus(v, focused, 22, 1.08f);
+            if (focused) describe(null, host.getString(R.string.tv_settings), host.getString(R.string.tv_settings_info), R.drawable.ic_gear, 0xFF3A4B6B);
+        });
+        button.setOnClickListener(v -> host.openTvSettings());
+        // Down returns to the app the remote came from, not to whichever is nearest.
+        button.setOnKeyListener((v, code, event) -> {
+            if (code != KeyEvent.KEYCODE_DPAD_DOWN) return false;
+            if (event.getAction() == KeyEvent.ACTION_DOWN) focusFirst();
+            return true;
+        });
+        return button;
     }
 
     private TextClock clock(String day, String half, float size, int color, boolean strong) {
@@ -255,6 +288,7 @@ final class Home extends FrameLayout {
 
     private void addTile(Tile tile, int width, String key) {
         tile.setTag(key);
+        tile.setNextFocusUpId(tvSettings.getId());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(Ui.u(width), Ui.u(TILE_HEIGHT));
         params.setMarginEnd(Ui.u(14));
         dock.addView(tile, params);

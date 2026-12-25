@@ -2,11 +2,11 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#101116">
+  <meta name="theme-color" content="#0b1220">
   <title>Electro-Sat | لوحة التحكم</title>
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="style.css">
@@ -17,20 +17,15 @@
 
   <main id="gate" class="gate" hidden>
     <img class="logo" src="logo.png" alt="Electro-Sat">
-    <form id="login" class="panel" hidden>
-      <h1>تسجيل الدخول</h1>
+    <form id="login" hidden>
+      <h1>لوحة التحكم</h1>
       <label>اسم المستخدم<input id="user" type="text" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-      <label>كلمة السر<input id="password" type="password" autocomplete="current-password" required></label>
+      <label>كلمة السر<input id="password" type="password" dir="ltr" autocomplete="current-password" required></label>
+      <button type="button" class="link" id="reveal" aria-pressed="false">إظهار كلمة السر</button>
       <button class="primary" type="submit">دخول</button>
     </form>
-    <form id="unlock" class="panel" hidden>
-      <h1>تسجيل الدخول</h1>
-      <p>أدخل كلمة السر الحالية مرة أخيرة، ثم اختر اسم مستخدم وكلمة سر للدخول من أي جهاز.</p>
-      <label>كلمة سر اللوحة<input id="pass" type="password" autocomplete="current-password" required></label>
-      <button class="primary" type="submit">دخول</button>
-    </form>
-    <form id="setup" class="panel" hidden>
-      <h1 id="setup-title">ربط اللوحة بـ GitHub</h1>
+    <form id="setup" hidden>
+      <h1>ربط اللوحة بـ GitHub</h1>
       <p>خطوة واحدة لصاحب الحساب <b dir="ltr">Dali-jobrane</b>. بعدها يكون الدخول باسم مستخدم وكلمة سر فقط.</p>
       <ol>
         <li><a id="token-link" target="_blank" rel="noopener noreferrer">افتح صفحة الربط في GitHub</a>.</li>
@@ -40,64 +35,90 @@
       <label>رمز الربط<input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required></label>
       <button class="primary" type="submit">ربط</button>
     </form>
-    <button class="link" type="button" id="relink" hidden>نسيت كلمة السر؟</button>
     <p id="gate-status" class="status" role="status"></p>
+    <button class="link" type="button" id="relink" hidden>نسيت كلمة السر؟</button>
   </main>
 
   <div id="app" hidden>
     <header class="top">
       <img class="logo" src="logo.png" alt="Electro-Sat">
       <nav aria-label="الأقسام">
-        <button type="button" data-page="ads" aria-current="page">الإعلانات</button>
-        <button type="button" data-page="apps">التطبيقات</button>
-        <button type="button" data-page="account">الحساب</button>
+        <button type="button" data-page="ads" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 15h18M6 17h6"/></svg>الشريط</button>
+        <button type="button" data-page="apps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M4 20h16"/></svg>المتجر</button>
+        <button type="button" data-page="versions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg>النسخ</button>
+        <button type="button" data-page="account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/></svg>الحساب</button>
       </nav>
-      <button type="button" class="outline" id="lock">قفل</button>
+      <button type="button" class="quiet" id="lock">خروج</button>
     </header>
 
-    <main id="ads" class="page">
-      <section class="panel" aria-label="معاينة">
-        <div id="tv" class="tv"><div id="bar" class="bar"><div id="strip" class="strip"></div></div><p id="tv-empty">الشريط متوقف</p></div>
-        <small>معاينة تقريبية لأسفل شاشة التلفاز.</small>
-      </section>
-
-      <section class="panel">
-        <label class="switch"><span>تشغيل الشريط على كل الأجهزة</span><input id="active" type="checkbox"></label>
-        <div class="fields">
-          <label>الحجم<select id="size"><option value="small">صغير</option><option value="medium">متوسط</option><option value="large">كبير</option></select></label>
-          <label>سرعة الحركة<select id="speed"><option value="slow">بطيئة</option><option value="normal">عادية</option><option value="fast">سريعة</option></select></label>
+    <div class="desk">
+      <aside id="preview" aria-label="معاينة شاشة التلفاز">
+        <div id="tv" class="tv">
+          <div id="tv-home" class="screen home">
+            <div class="tv-top"><img src="logo.png" alt=""><span class="tv-clock" dir="ltr"></span></div>
+            <p class="tv-title">تلفازك</p>
+            <div class="tv-row"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="tv-pills"><i></i><i></i><i></i><i></i></div>
+            <div id="bar" class="bar"><div id="strip" class="strip"></div></div>
+          </div>
+          <div id="tv-store" class="screen store" hidden>
+            <p class="tv-heading">متجر التطبيقات</p>
+            <div id="tv-apps" class="tv-apps"></div>
+          </div>
         </div>
-      </section>
+        <p id="tv-note" class="note"></p>
+      </aside>
 
-      <div class="head"><h2>الإعلانات</h2><button type="button" class="outline" id="add-ad">+ إعلان جديد</button></div>
-      <div id="ad-list" class="list"></div>
-      <p class="note">تمر الإعلانات المفعّلة واحدًا بعد الآخر دون توقف، مثل شريط قنوات الأخبار. لإخفاء الشريط أوقفه من الأعلى ثم اضغط «نشر».</p>
-    </main>
+      <main id="ads" class="page">
+        <label class="switch master"><span><b>شريط الإعلانات</b><small id="active-note"></small></span><input id="active" type="checkbox"></label>
+        <div class="fields">
+          <fieldset id="size"><legend>حجم الشريط</legend></fieldset>
+          <fieldset id="speed"><legend>سرعة الحركة</legend></fieldset>
+        </div>
+        <div class="head"><h2>الإعلانات</h2><button type="button" class="quiet" data-history="ads">السجل</button><button type="button" class="outline" id="add-ad">إعلان جديد</button></div>
+        <div id="ad-list" class="list"></div>
+      </main>
 
-    <main id="apps" class="page" hidden>
-      <div class="head"><h2>التطبيقات</h2><button type="button" class="outline" id="add-app">+ تطبيق جديد</button></div>
-      <p class="note">تظهر هذه التطبيقات في اللانشر تحت <b dir="ltr">Launcher settings → App store</b> دون تحديث اللانشر. ضع أي رابط ينزّل التطبيق، حتى لو لم ينتهِ بـ <b dir="ltr">.apk</b> أو كان صفحة تبدأ التنزيل بنفسها. أو <a href="https://github.com/Dali-jobrane/electro-sat-launcher/upload/main/apps" target="_blank" rel="noopener noreferrer">ارفع APK إلى GitHub</a> (حتى 25 ميغابايت) وانسخ رابط صفحته.</p>
-      <div id="app-list" class="list"></div>
-    </main>
+      <main id="apps" class="page" hidden>
+        <div class="head"><h2>تطبيقات المتجر</h2><button type="button" class="quiet" data-history="apps">السجل</button><button type="button" class="outline" id="add-app">تطبيق جديد</button></div>
+        <p class="note">تظهر في متجر اللانشر بهذا الترتيب. يصلح أي رابط ينزّل التطبيق، حتى لو كان صفحة تنزيل وليس ملفًا.</p>
+        <div id="app-list" class="list"></div>
+        <input id="file" type="file" accept=".apk,application/vnd.android.package-archive" hidden>
+      </main>
 
-    <main id="account" class="page" hidden>
-      <form id="account-form" class="panel">
-        <h2 id="account-title">اختر اسم مستخدم وكلمة سر</h2>
-        <p>تدخل بهما من أي هاتف أو حاسوب. احفظهما في هاتفك عندما يعرض عليك ذلك.</p>
-        <label>اسم المستخدم<input id="new-user" type="text" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="40" required></label>
-        <label>كلمة السر<input id="new-pass" type="password" dir="ltr" autocomplete="new-password" autocapitalize="none" spellcheck="false" required><small>16 حرفًا على الأقل. كلما كانت أطول وأغرب كانت لوحتك أصعب على المخترقين.</small></label>
-        <button type="button" class="outline" id="suggest">اقترح كلمة سر قوية</button>
-        <label>أعد كلمة السر<input id="new-again" type="password" dir="ltr" autocomplete="new-password" autocapitalize="none" spellcheck="false" required></label>
-        <button type="submit" class="primary">حفظ</button>
-        <p id="account-status" class="status" role="status"></p>
-      </form>
-    </main>
+      <main id="versions" class="page" hidden>
+        <div class="head"><h2>نسخ اللانشر</h2><button type="button" class="outline" id="reload-versions">تحديث القائمة</button></div>
+        <p class="note">الأجهزة تعرض التحديث إلى النسخة الرسمية فقط. النسخ التجريبية لا يراها الزبائن حتى تجعلها رسمية.</p>
+        <p id="version-status" class="status" role="status"></p>
+        <div id="version-list" class="list"></div>
+      </main>
 
-    <footer class="publish" id="footer">
+      <main id="account" class="page" hidden>
+        <form id="account-form">
+          <h2 id="account-title">اختر اسم مستخدم وكلمة سر</h2>
+          <p class="note">تدخل بهما من أي هاتف أو حاسوب. احفظهما في هاتفك عندما يعرض عليك ذلك.</p>
+          <label>اسم المستخدم<input id="new-user" type="text" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="40" required></label>
+          <label>كلمة السر<input id="new-pass" type="password" dir="ltr" autocomplete="new-password" autocapitalize="none" spellcheck="false" required><small>16 حرفًا على الأقل. كلما كانت أطول وأغرب كانت لوحتك أصعب على المخترقين.</small></label>
+          <button type="button" class="outline" id="suggest">اقترح كلمة سر قوية</button>
+          <label>أعد كلمة السر<input id="new-again" type="password" dir="ltr" autocomplete="new-password" autocapitalize="none" spellcheck="false" required></label>
+          <button type="submit" class="primary">حفظ</button>
+          <p id="account-status" class="status" role="status"></p>
+        </form>
+      </main>
+    </div>
+
+    <footer class="publish" id="footer" hidden>
       <p id="status" class="status" role="status"></p>
-      <button type="button" class="outline" id="discard">تراجع</button>
+      <button type="button" class="quiet" id="discard">تراجع</button>
       <button type="button" class="primary" id="publish">نشر</button>
     </footer>
   </div>
+
+  <dialog id="history" aria-labelledby="history-title">
+    <div class="head"><h2 id="history-title">السجل</h2><button type="button" class="quiet" id="history-close">إغلاق</button></div>
+    <p class="note">اختر نشرًا سابقًا لتضعه أمامك. لا يصل إلى الأجهزة حتى تضغط «نشر».</p>
+    <p id="history-status" class="status" role="status"></p>
+    <div id="history-list"></div>
+  </dialog>
 </body>
 </html>
