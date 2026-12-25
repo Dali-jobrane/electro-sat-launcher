@@ -1,9 +1,9 @@
 {
-  "enabled": true,
+  "enabled": false,
   "label": "OFFERS",
   "message": "test",
   "version": 2,
-  "active": true,
+  "active": false,
   "style": {
     "size": "small",
     "speed": "normal"
