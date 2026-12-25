@@ -21,13 +21,13 @@ Publish each APK as a GitHub Release named `v` plus its version, with the asset 
 
 `docs/` is the page (GitHub Pages, `gh-pages` branch). `server/worker.js` is its server: the Cloudflare Worker `electro-sat-dashboard` with the D1 database of the same name, bound as `DB`. Both are on free plans.
 
-- The page never talks to GitHub. The Worker holds the owner's fine-grained GitHub token (this repository only, **Contents: read and write**) and makes every change itself.
+- The page never talks to GitHub. The Worker makes every change itself, through a private GitHub App that is installed on this repository only (**Contents: read and write**). The App's key never expires, so there is no token to renew. The owner makes the link once with **ربط دائم** in **المستخدمون**.
 - People sign in with a user name and password. The browser sends a PBKDF2 hash of the password and the Worker stores a salted hash of that. Six wrong tries stop that address for 15 minutes.
 - The owner adds users in **المستخدمون** and chooses what each may change: the bar (`ads`), the store (`apps`) or the versions (`versions`). The Worker checks this on every request, so changing, disabling or deleting a user takes effect at once. Only the owner can manage users.
 - The owner can hand the dashboard to another user (**نقل ملكية اللوحة**) and stay as an ordinary user or leave. There is always exactly one owner.
-- The page is in Arabic, French and English. Arabic is written in `docs/dashboard.js` and `docs/index.html`; `docs/lang.js` maps each Arabic text to the other two.
+- The page is in Arabic, French and English and starts in the device's language. Arabic is written in `docs/dashboard.js` and `docs/index.html`; `docs/lang.js` maps each Arabic text to the other two.
 - After changing `style.css`, `lang.js` or `dashboard.js`, raise the `?v=` numbers in `docs/index.html`, or browsers mix old and new files for ten minutes.
-- Whoever has the owner's GitHub token can take over the owner account: that is how the dashboard is linked, renewed when the token expires, and recovered when the password is forgotten.
+- If the owner forgets the password, **نسيت كلمة السر؟** asks for a short-lived fine-grained token from the `Dali-jobrane` account as proof. Whoever controls that account can always recover the dashboard.
 - After changing `server/worker.js`, deploy it to the Worker again; `update-github.bat` does not do that.
 
 One **نشر** button publishes everything that changed, **السجل** brings back an earlier publication, and an APK of up to 30 MB can be uploaded into `apps/`.

@@ -9,9 +9,9 @@
   <meta name="theme-color" content="#0b1220">
   <title>Electro-Sat | لوحة التحكم</title>
   <link rel="icon" href="logo.png">
-  <link rel="stylesheet" href="style.css?v=4">
-  <script src="lang.js?v=4" defer></script>
-  <script src="dashboard.js?v=4" defer></script>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script src="lang.js?v=5" defer></script>
+  <script src="dashboard.js?v=5" defer></script>
 </head>
 <body>
   <noscript>فعّل JavaScript لاستخدام اللوحة.</noscript>
@@ -26,23 +26,23 @@
       <button class="primary" type="submit">دخول</button>
     </form>
     <form id="setup" hidden>
-      <h1>ربط اللوحة بـ GitHub</h1>
-      <p>خطوة واحدة لصاحب الحساب <b dir="ltr">Dali-jobrane</b>. بعدها يكون الدخول باسم مستخدم وكلمة سر فقط، ويبقى الرمز في الخادم ولا يراه أحد.</p>
+      <h1>استعادة اللوحة</h1>
+      <p>أثبت أنك صاحب الحساب <b dir="ltr">Dali-jobrane</b> برمز مؤقت من GitHub، ثم اختر كلمة سر جديدة. لا يتغيّر المستخدمون.</p>
       <ol>
-        <li><a id="token-link" target="_blank" rel="noopener noreferrer">افتح صفحة الربط في GitHub</a>.</li>
+        <li><a id="token-link" target="_blank" rel="noopener noreferrer">افتح صفحة الرمز في GitHub</a>.</li>
         <li>تحت <b dir="ltr">Repository access</b> اختر <b dir="ltr">Only select repositories</b> ثم <b dir="ltr">electro-sat-launcher</b> وحده.</li>
         <li>اضغط <b dir="ltr">Generate token</b> وانسخ الرمز والصقه هنا.</li>
       </ol>
-      <label>رمز الربط<input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required></label>
+      <label>الرمز المؤقت<input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required></label>
       <div id="setup-account">
         <label>اسم المستخدم<input id="setup-user" type="text" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40"></label>
         <label>كلمة سر جديدة<input id="setup-pass" type="password" dir="ltr" autocomplete="new-password"></label>
       </div>
-      <button class="primary" type="submit">ربط</button>
+      <button class="primary" type="submit">استعادة اللوحة</button>
     </form>
     <p id="gate-status" class="status" role="status"></p>
     <button class="link" type="button" id="relink" hidden>نسيت كلمة السر؟</button>
-    <select class="language" aria-label="اللغة"><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
+    <select class="language" aria-label="اللغة"><option value="auto">تلقائي</option><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
   </main>
 
   <div id="app" hidden>
@@ -55,7 +55,7 @@
         <button type="button" data-page="users"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20a7 7 0 0 1 14 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5A7 7 0 0 1 22 20"/></svg>المستخدمون</button>
         <button type="button" data-page="account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/></svg>الحساب</button>
       </nav>
-      <select class="language" aria-label="اللغة"><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
+      <select class="language" aria-label="اللغة"><option value="auto">تلقائي</option><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
       <button type="button" class="quiet" id="lock">خروج</button>
     </header>
 
@@ -102,7 +102,7 @@
       </main>
 
       <main id="users" class="page" hidden>
-        <p id="expiry" class="expiry" hidden><span></span> <button type="button" class="outline" id="renew">تجديد الربط</button></p>
+        <p id="unlinked" class="unlinked" hidden><span>اربط GitHub مرة واحدة ربطًا دائمًا، دون رمز ودون تجديد.</span> <button type="button" class="outline" id="make-link">ربط دائم</button></p>
         <div class="head"><h2>المستخدمون</h2></div>
         <p id="user-status" class="status" role="status"></p>
         <section id="new-login" class="new-login" hidden>

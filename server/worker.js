@@ -4,6 +4,7 @@
 const OWNER = 'Dali-jobrane';
 const REPO = 'electro-sat-launcher';
 const PAGE = 'https://dali-jobrane.github.io';
+const DASHBOARD = PAGE + '/electro-sat-launcher/';
 const FILES = {ads: 'announcements.json', apps: 'catalog.json'};
 const RIGHTS = ['ads', 'apps', 'versions'];
 const SESSION_HOURS = 12;
@@ -95,11 +96,47 @@ async function github(token, path, options = {}) {
   if (response.status === 409 || response.status === 422) refuse(409, 'changed');
   if (response.status === 404) refuse(404, 'missing');
   if (!response.ok) refuse(502, 'github');
-  return {data: await response.json(), expires: response.headers.get('github-authentication-token-expiration')};
+  return {data: await response.json()};
+}
+const setting = async (db, key) => (await db.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first())?.value;
+const keep = (db, key, value) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').bind(key, value);
+const forget = (db, ...keys) => keys.map(key => db.prepare('DELETE FROM settings WHERE key = ?').bind(key));
+
+// The lasting link is a private GitHub App that is installed on this one repository. Its key does not
+// expire, and it is only used here to ask GitHub for a pass that lasts an hour.
+async function appPass(app) {
+  const der = Uint8Array.from(atob(app.pem.replace(/-----[^-]+-----|\s/g, '')), c => c.charCodeAt(0));
+  const size = n => [0x82, n >> 8, n & 255];
+  // GitHub gives a PKCS#1 key and WebCrypto reads PKCS#8, which is the same key in one more wrapper.
+  const head = [0x02, 0x01, 0x00, 0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00, 0x04, ...size(der.length)];
+  const key = await crypto.subtle.importKey('pkcs8', Uint8Array.from([0x30, ...size(head.length + der.length), ...head, ...der]), {name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256'}, false, ['sign']);
+  const url64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const now = Math.floor(Date.now() / 1000), part = data => url64(encoder.encode(JSON.stringify(data)));
+  const text = part({alg: 'RS256', typ: 'JWT'}) + '.' + part({iat: now - 60, exp: now + 540, iss: String(app.id)});
+  return text + '.' + url64(new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(text))));
+}
+async function appToken(app) {
+  const pass = await appPass(app), {data: place} = await github(pass, repo('/installation'));
+  return (await github(pass, `/app/installations/${place.id}/access_tokens`, {method: 'POST', body: JSON.stringify({repositories: [REPO], permissions: {contents: 'write'}})})).data;
 }
 async function savedToken(db) {
-  const row = await db.prepare('SELECT value FROM settings WHERE key = \'token\'').first();
-  return row ? row.value : refuse(503, 'link');
+  const saved = await setting(db, 'app');
+  if (!saved) return await setting(db, 'token') || refuse(503, 'link');
+  const pass = JSON.parse(await setting(db, 'pass') || '{}');
+  if (pass.until > Date.now()) return pass.token;
+  let fresh;
+  try { fresh = await appToken(JSON.parse(saved)); } catch (error) { if (error.code === 'missing') refuse(503, 'link'); throw error; }
+  await keep(db, 'pass', JSON.stringify({token: fresh.token, until: Date.parse(fresh.expires_at) - 5 * 60000})).run();
+  return fresh.token;
+}
+const goTo = url => new Response(null, {status: 302, headers: {Location: url, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'}});
+const showPage = (title, inside) => new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Electro-Sat</title><style>body{background:#0b1220;color:#f6f3ea;font:18px/1.6 sans-serif;max-width:520px;margin:12vh auto;padding:0 20px}button{font:inherit;font-weight:700;background:#ffbc0d;border:0;border-radius:24px;padding:12px 28px}a{color:#ffbc0d}</style><h1>${title}</h1>${inside}`, {
+  headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action https://github.com; frame-ancestors 'none'; base-uri 'none'"}
+});
+async function ticketIsGood(db, ticket) {
+  const saved = JSON.parse(await setting(db, 'ticket') || '{}');
+  return /^[0-9a-f]{64}$/.test(ticket || '') && saved.until > Date.now() && same(await sha256(ticket), saved.hash || '');
 }
 const contents = name => `/repos/${OWNER}/${REPO}/contents/${name}`;
 const repo = path => `/repos/${OWNER}/${REPO}${path}`;
@@ -149,8 +186,8 @@ async function route(request, env, url) {
 
   if (is('GET', 'status')) return {linked: !!await db.prepare('SELECT 1 FROM users WHERE owner = 1').first()};
 
-  // Whoever holds the owner's GitHub token owns the dashboard. This is how it is linked the first time,
-  // when the token expires, and when the owner forgets the password.
+  // Whoever holds the owner's GitHub token owns the dashboard. This is how it is linked the first time
+  // and how the owner gets back in after forgetting the password.
   if (is('POST', 'link')) {
     const keys = [['link:' + ip, 10]];
     await limit(db, keys);
@@ -164,13 +201,16 @@ async function route(request, env, url) {
     } catch (error) { await failed(db, keys); if (error.code === 'link' || error.code === 'missing') refuse(400, 'token'); throw error; }
     const taken = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
     if (taken && !taken.owner && !same(await seal(taken.salt, key), taken.hash)) refuse(409, 'taken');
+    // A working App stays the link; the token then only proves who is asking.
+    let lasting = false;
+    try { const app = await setting(db, 'app'); lasting = !!app && !!await appToken(JSON.parse(app)); } catch (error) { if (!(error instanceof Refusal)) throw error; }
     const salt = random(), hash = await seal(salt, key);
     // Another owner is stopped, not deleted: the new one decides what happens to that account.
     await db.batch([
       db.prepare('DELETE FROM sessions WHERE user IN (SELECT id FROM users WHERE owner = 1) OR user = ?').bind(id),
       db.prepare('UPDATE users SET owner = 0, enabled = 0, rights = \'\' WHERE owner = 1 AND id <> ?').bind(id),
       db.prepare('INSERT INTO users (id, name, owner, enabled, rights, salt, hash, created) VALUES (?, ?, 1, 1, \'\', ?, ?, ?) ON CONFLICT (id) DO UPDATE SET owner = 1, enabled = 1, rights = \'\', salt = excluded.salt, hash = excluded.hash').bind(id, name, salt, hash, Date.now()),
-      db.prepare('INSERT INTO settings (key, value) VALUES (\'token\', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').bind(data.token)
+      ...(lasting ? [] : [keep(db, 'token', data.token), ...forget(db, 'app', 'pass')])
     ]);
     const row = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
     await note(db, row, 'link');
@@ -193,6 +233,44 @@ async function route(request, env, url) {
     return openSession(db, row);
   }
 
+  /* linking GitHub for good: the owner's ticket opens a page, GitHub creates the App, then it is installed */
+  if (first === 'app' && method === 'GET') {
+    const ticket = url.searchParams.get(second === 'new' ? 'ticket' : 'state');
+    if (second === 'new') {
+      if (!await ticketIsGood(db, ticket)) return showPage('This page has expired', `<p><a href="${DASHBOARD}">Open the dashboard</a> and press the button again.</p>`);
+      const manifest = JSON.stringify({
+        name: 'Electro-Sat Dashboard ' + ticket.slice(0, 5), url: DASHBOARD, public: false, redirect_url: url.origin + '/app/created', setup_url: url.origin + '/app/installed',
+        hook_attributes: {url: url.origin + '/app/hook', active: false}, default_permissions: {contents: 'write', metadata: 'read'}, default_events: []
+      }).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+      return showPage('Link GitHub for good', `<p>GitHub will ask you to create a private app for ${OWNER} and to install it on ${REPO} only.</p><form method="post" action="https://github.com/settings/apps/new?state=${ticket}"><input type="hidden" name="manifest" value="${manifest}"><button>Continue to GitHub</button></form>`);
+    }
+    if (second === 'created') {
+      const code = url.searchParams.get('code') || '';
+      if (!await ticketIsGood(db, ticket) || !/^\w{10,100}$/.test(code)) refuse(400, 'link');
+      const response = await fetch(`https://api.github.com/app-manifests/${code}/conversions`, {method: 'POST', headers: {Accept: 'application/vnd.github+json', 'User-Agent': 'electro-sat-dashboard'}});
+      if (!response.ok) refuse(502, 'github');
+      const app = await response.json();
+      if (String(app.owner.login).toLowerCase() !== OWNER.toLowerCase()) refuse(400, 'link');
+      await db.batch([keep(db, 'app-new', JSON.stringify({id: app.id, slug: app.slug, pem: app.pem})), ...forget(db, 'ticket')]);
+      return goTo(`https://github.com/apps/${app.slug}/installations/new`);
+    }
+    if (second === 'installed') {
+      const app = await setting(db, 'app-new');
+      if (app) {
+        // Only an App that really reaches this repository replaces the old link.
+        let pass;
+        try { pass = await appToken(JSON.parse(app)); }
+        catch (error) {
+          if (error.code !== 'missing') throw error;
+          return showPage('One more step', `<p>The app is not installed on ${REPO} yet.</p><p><a href="https://github.com/apps/${JSON.parse(app).slug}/installations/new">Choose that repository</a></p>`);
+        }
+        await db.batch([keep(db, 'app', app), keep(db, 'pass', JSON.stringify({token: pass.token, until: Date.parse(pass.expires_at) - 5 * 60000})), ...forget(db, 'app-new', 'token'),
+          db.prepare('INSERT INTO log (time, user, action, detail) SELECT ?, name, \'link-app\', \'\' FROM users WHERE owner = 1').bind(Date.now())]);
+      }
+      return goTo(DASHBOARD);
+    }
+  }
+
   const {row: me, id: session} = await signedIn(request, db);
   if (is('GET', 'me')) return {user: publicUser(me)};
   if (is('POST', 'logout')) { await db.prepare('DELETE FROM sessions WHERE id = ?').bind(session).run(); return {}; }
@@ -207,6 +285,13 @@ async function route(request, env, url) {
     ]);
     await note(db, me, 'password');
     return {};
+  }
+
+  if (is('POST', 'app')) {
+    ownerOnly(me);
+    const ticket = random();
+    await keep(db, 'ticket', JSON.stringify({hash: await sha256(ticket), until: Date.now() + 60 * 60000})).run();
+    return {url: url.origin + '/app/new?ticket=' + ticket};
   }
 
   // The owner hands the dashboard to another user, and either stays as an ordinary user or leaves.
@@ -233,9 +318,7 @@ async function route(request, env, url) {
     if (method === 'GET') {
       const users = await db.prepare('SELECT * FROM users ORDER BY owner DESC, created').all();
       const log = await db.prepare('SELECT time, user, action, detail FROM log ORDER BY time DESC, rowid DESC LIMIT 40').all();
-      let expires = null;
-      try { expires = (await github(await savedToken(db), '/user')).expires; } catch (error) { if (error.code !== 'github') throw error; }
-      return {users: users.results.map(publicUser), log: log.results, expires};
+      return {users: users.results.map(publicUser), log: log.results, lasting: !!await setting(db, 'app')};
     }
     const data = method === 'DELETE' ? {} : await body(request);
     if (method === 'POST') {
@@ -354,7 +437,8 @@ export default {
     if (origin && origin !== PAGE) return answer(403, {error: 'origin'});
     try {
       await prepare(env.DB);
-      return answer(200, await route(request, env, new URL(request.url)));
+      const result = await route(request, env, new URL(request.url));
+      return result instanceof Response ? result : answer(200, result);
     } catch (error) {
       if (error instanceof Refusal) return answer(error.status, {error: error.code});
       console.error(error);

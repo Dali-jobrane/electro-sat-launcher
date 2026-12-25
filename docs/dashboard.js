@@ -20,8 +20,11 @@ const PAGES = ['ads', 'apps', 'versions', 'users', 'account'];
 
 /* ---------- languages: Arabic is written in the code, lang.js holds the other two ---------- */
 const LOCALES = {ar: 'ar-TN', fr: 'fr-FR', en: 'en-GB'};
-let language = 'ar';
-try { if (LOCALES[localStorage.getItem('language')]) language = localStorage.getItem('language'); } catch (_) { /* storage may be blocked */ }
+// "auto" follows the phone or computer, as the launcher follows the TV.
+const deviceLanguage = () => (navigator.languages || [navigator.language]).map(tag => String(tag).slice(0, 2).toLowerCase()).find(code => LOCALES[code]) || 'en';
+let choiceOfLanguage = 'auto';
+try { if (LOCALES[localStorage.getItem('dashboard-language')]) choiceOfLanguage = localStorage.getItem('dashboard-language'); } catch (_) { /* storage may be blocked */ }
+let language = choiceOfLanguage === 'auto' ? deviceLanguage() : choiceOfLanguage;
 function t(text, ...values) {
   const known = WORDS[text];
   return (language === 'ar' || !known ? text : known[language === 'fr' ? 0 : 1]).replace(/\{(\d)\}/g, (_, i) => values[i]);
@@ -41,7 +44,7 @@ function translatePage() {
     const [, before, words, after] = text.match(/^(\s*)([^]*?)(\s*)$/);
     node[key] = before + t(words.replace(/\s+/g, ' ')) + after;
   }
-  for (const picker of document.querySelectorAll('.language')) picker.value = language;
+  for (const picker of document.querySelectorAll('.language')) picker.value = choiceOfLanguage;
 }
 
 const $ = id => document.getElementById(id);
@@ -50,7 +53,6 @@ let session = null, me = null, page = 'ads', busy = false, lastUse = Date.now(),
 let notice = null;     // the result of the last action, shown until the next edit
 const docs = {ads: null, apps: null};   // each: {draft, saved, sha}
 let oldLogin = null;   // login.json, from before there was a server: read once to move the owner over
-let renewal = null;    // the owner's name and key, kept to link again when the GitHub token has expired
 
 /* ---------- helpers ---------- */
 function el(tag, props = {}, ...children) {
@@ -90,7 +92,6 @@ async function server(method, path, data) {
   if (response.ok) return answer;
   const error = new ServerError(response.status, answer.error || '');
   if (error.code === 'session' && session) setTimeout(() => lock(t('انتهت جلستك أو تغيّر حسابك. ادخل من جديد.')));
-  if (error.code === 'link' && me && me.owner) setTimeout(() => showGate(t('انتهى الربط مع GitHub. اربطه مرة واحدة، وتبقى كلمة السر والمستخدمون كما هم.'), 'bad', 'setup'));
   throw error;
 }
 const REASONS = {
@@ -99,7 +100,7 @@ const REASONS = {
   wait: 'محاولات كثيرة. انتظر 15 دقيقة ثم حاول من جديد.',
   session: 'انتهت جلستك. ادخل من جديد.',
   right: 'لا تملك صلاحية هذا القسم.',
-  link: 'انتهى الربط مع GitHub. على صاحب اللوحة أن يدخل ويجدده.',
+  link: 'انقطع الربط مع GitHub. على صاحب اللوحة أن يعيده من قسم «المستخدمون».',
   token: 'هذا الرمز لا يصلح. أنشئه من حساب Dali-jobrane بصلاحية الكتابة على electro-sat-launcher.',
   changed: 'عُدّل من جهاز آخر منذ فتحته. اضغط «تراجع» لتحميل آخر نسخة ثم أعد التعديل.',
   taken: 'اسم المستخدم هذا موجود. اختر اسمًا آخر.',
@@ -195,22 +196,21 @@ function showGate(message = '', kind = '', form = 'login') {
   $('app').hidden = true; $('gate').hidden = false;
   for (const id of ['login', 'setup']) $(id).hidden = id !== form;
   $('relink').hidden = form === 'setup';
-  $('setup-account').hidden = !!renewal;
-  for (const id of ['setup-user', 'setup-pass']) $(id).required = !renewal;
   $(form).querySelector('input').focus();
   say('gate-status', message, kind);
 }
 function lock(message = '') {
   if (session) server('POST', '/logout').catch(() => {});
-  session = null; renewal = null;
+  session = null;
   $('user-list').replaceChildren(); $('log').replaceChildren(); $('new-login').hidden = true;
   showGate(message);
 }
+const usable = key => allowed(key) && (!FILES[key] || !!docs[key]);
 const allowed = key => key === 'account' || (key === 'users' ? me.owner : me.rights.includes(key));
 function openPage(key) {
-  if (!allowed(key)) key = PAGES.find(allowed);
+  if (!usable(key)) key = PAGES.find(usable);
   page = key;
-  document.querySelectorAll('[data-page]').forEach(b => { b.hidden = !allowed(b.dataset.page); if (b.dataset.page === key) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.querySelectorAll('[data-page]').forEach(b => { b.hidden = !usable(b.dataset.page); if (b.dataset.page === key) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   for (const name of PAGES) $(name).hidden = name !== key;
   $('preview').hidden = !FILES[key];
   document.querySelector('.desk').classList.toggle('solo', !FILES[key]);
@@ -224,7 +224,7 @@ async function enter(answer) {
   if (me && me.name !== answer.user.name) docs.ads = docs.apps = null;
   session = answer.session; me = answer.user;
   try { for (const key of Object.keys(FILES)) if (allowed(key) && !dirty(key)) await load(key); }
-  catch (error) { if (!(error.code === 'link' && me.owner)) session = null; throw error; }
+  catch (error) { if (!(error.code === 'link' && me.owner)) { session = null; throw error; } page = 'users'; }   // where the owner can mend the link
   for (const key of Object.keys(FILES)) if (!allowed(key)) docs[key] = null;
   lastUse = lastLoad = Date.now();
   $('gate').hidden = true; $('app').hidden = false;
@@ -505,24 +505,22 @@ $('login').addEventListener('submit', event => {
     const key = await passwordKey(name, password);
     const answer = secret ? await server('POST', '/link', {name, key, token: secret}) : await server('POST', '/login', {name, key});
     oldLogin = null;
-    renewal = answer.user.owner ? {name, key} : null;
     await enter(answer);
   });
 });
 $('setup').addEventListener('submit', event => {
   event.preventDefault();
   const secret = $('token').value.trim(), name = $('setup-user').value, password = $('setup-pass').value;
-  const issue = !secret.startsWith('github_pat_') ? t('استخدم رمزًا من نوع Fine-grained يبدأ بـ github_pat_ لأنه محصور بمستودع واحد.') : renewal ? '' : weak(name, password);
+  const issue = !secret.startsWith('github_pat_') ? t('استخدم رمزًا من نوع Fine-grained يبدأ بـ github_pat_ لأنه محصور بمستودع واحد.') : weak(name, password);
   if (issue) { say('gate-status', issue, 'bad'); return; }
   working($('setup'), async () => {
-    const identity = renewal || {name, key: await passwordKey(name, password)};
     session = null;
-    const answer = await server('POST', '/link', {...identity, token: secret});
-    oldLogin = null; renewal = identity;
+    const answer = await server('POST', '/link', {name, key: await passwordKey(name, password), token: secret});
+    oldLogin = null;
     await enter(answer);
   });
 });
-$('relink').addEventListener('click', () => { renewal = null; showGate(t('إن كنت مستخدمًا أضافك صاحب اللوحة، فاطلب منه كلمة سر جديدة. الخطوات التالية لصاحب اللوحة وحده.'), '', 'setup'); });
+$('relink').addEventListener('click', () => { showGate(t('إن كنت مستخدمًا أضافك صاحب اللوحة، فاطلب منه كلمة سر جديدة. الخطوات التالية لصاحب اللوحة وحده.'), '', 'setup'); });
 function strongPassword() {
   const letters = 'abcdefghjkmnpqrstuvwxyz23456789', pick = () => {   // no look-alikes such as l and 1
     for (;;) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 248) return letters[n % 31]; }
@@ -541,9 +539,7 @@ $('account-form').addEventListener('submit', async event => {
   const button = $('account-form').querySelector('[type=submit]');
   button.disabled = true; busy = true; say('account-status', t('جارٍ الحفظ…'));
   try {
-    const key = await passwordKey(me.name, password);
-    await server('POST', '/password', {current: await passwordKey(me.name, $('old-pass').value), key});
-    if (renewal) renewal.key = key;
+    await server('POST', '/password', {current: await passwordKey(me.name, $('old-pass').value), key: await passwordKey(me.name, password)});
     $('account-form').reset();
     say('account-status', t('تغيّرت كلمة السر، وخرجت أجهزتك الأخرى.'), 'good');
   } catch (error) { say('account-status', error.code === 'password' ? t('كلمة السر الحالية غير صحيحة.') : explain(error), 'bad'); }
@@ -563,7 +559,7 @@ const ACTIONS = {
   ads: () => t('نشر تعديلات الشريط'), apps: () => t('نشر تعديلات المتجر'), upload: d => t('رفع الملف {0}', d), official: d => t('جعل {0} النسخة الرسمية', d),
   'user-add': d => t('أضاف المستخدم {0}', d), 'user-edit': d => t('عدّل صلاحيات {0}', d), 'user-password': d => t('غيّر كلمة سر {0}', d), 'user-delete': d => t('حذف المستخدم {0}', d),
   transfer: d => t('نقل ملكية اللوحة إلى {0}', d), 'transfer-leave': d => t('سلّم اللوحة إلى {0} وغادرها', d),
-  password: () => t('غيّر كلمة سره'), link: () => t('ربط اللوحة بـ GitHub')
+  password: () => t('غيّر كلمة سره'), link: () => t('استعاد اللوحة بحساب GitHub'), 'link-app': () => t('ربط اللوحة بـ GitHub ربطًا دائمًا')
 };
 async function userAction(task, done) {
   if (busy) return;
@@ -592,7 +588,7 @@ $('transfer-form').addEventListener('submit', async event => {
   busy = button.disabled = true; say('transfer-status', t('جارٍ الحفظ…'));
   try {
     await server('POST', '/transfer', {name, leave, current: await passwordKey(me.name, $('transfer-pass').value)});
-    renewal = null; busy = false;
+    busy = false;
     $('transfer').close();
     if (leave) { session = null; lock(t('سلّمت اللوحة إلى {0}، وحُذف حسابك منها.', name)); }
     else {
@@ -607,13 +603,11 @@ let people = [];
 async function loadUsers() {
   if (!$('user-list').childElementCount) say('user-status', t('جارٍ التحميل…'));
   try {
-    const {users, log, expires} = await server('GET', '/users');
+    const {users, log, lasting} = await server('GET', '/users');
     people = users;
     $('user-list').replaceChildren(...users.map(userCard));
     $('log').replaceChildren(...log.map(entry => el('li', {}, el('span', {}, el('b', {}, el('bdi', {textContent: entry.user})), ' ', (ACTIONS[entry.action] || (() => entry.action))('\u2068' + entry.detail + '\u2069')), el('small', {textContent: when(entry.time)}))));
-    const days = expires ? Math.ceil((new Date(expires.replace(' UTC', 'Z').replace(' ', 'T')) - Date.now()) / 86400000) : NaN;
-    $('expiry').hidden = !(days <= 30);
-    $('expiry').firstElementChild.textContent = days > 0 ? t('الربط مع GitHub ينتهي بعد {0} يومًا.', days) : '';
+    $('unlinked').hidden = lasting;
     say('user-status', '');
   } catch (error) { say('user-status', explain(error), 'bad'); }
 }
@@ -664,8 +658,13 @@ const drawNewRights = rights => { $('add-rights').querySelector('.rights')?.remo
 drawNewRights(['ads']);
 translatePage();
 for (const picker of document.querySelectorAll('.language')) picker.addEventListener('change', () => {
-  language = picker.value;
-  try { localStorage.setItem('language', language); } catch (_) { /* it lasts until the page closes */ }
+  try { localStorage.setItem('dashboard-language', picker.value); } catch (_) { /* it lasts until the page closes */ }
+  switchLanguage(picker.value);
+});
+window.addEventListener('languagechange', () => { if (choiceOfLanguage === 'auto') switchLanguage('auto'); });
+function switchLanguage(to) {
+  choiceOfLanguage = to;
+  language = to === 'auto' ? deviceLanguage() : to;
   translatePage();
   drawNewRights(chosen($('add-user')));
   showPassword($('password').type === 'text');
@@ -674,7 +673,7 @@ for (const picker of document.querySelectorAll('.language')) picker.addEventList
   if (!session) return;
   announce('');
   render(); openPage(page);
-});
+}
 $('suggest').addEventListener('click', () => { $('add-pass').value = strongPassword(); });
 $('add-user').addEventListener('submit', event => {
   event.preventDefault();
@@ -686,7 +685,9 @@ $('add-user').addEventListener('submit', event => {
     $('add-name').value = $('add-pass').value = '';
   }, t('أُضيف {0}. أرسل له بيانات الدخول.', name));
 });
-$('renew').addEventListener('click', () => showGate(t('أنشئ رمزًا جديدًا والصقه هنا. لا يتغيّر شيء آخر.'), '', 'setup'));
+$('make-link').addEventListener('click', async () => {
+  try { location.href = (await server('POST', '/app', {})).url; } catch (error) { say('user-status', explain(error), 'bad'); }
+});
 function showPassword(show) {
   $('password').type = show ? 'text' : 'password';
   $('reveal').textContent = show ? t('إخفاء كلمة السر') : t('إظهار كلمة السر');
@@ -744,7 +745,7 @@ setInterval(() => {
 window.addEventListener('beforeunload', event => { if (busy || changed().length) event.preventDefault(); });
 
 $('token-link').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
-  name: 'Electro-Sat Dashboard', description: 'Edit announcements and apps for ' + REPO, target_name: OWNER, expires_in: '366', contents: 'write'
+  name: 'Electro-Sat Dashboard', description: 'Edit announcements and apps for ' + REPO, target_name: OWNER, expires_in: '7', contents: 'write'
 });
 (async () => {
   try {
