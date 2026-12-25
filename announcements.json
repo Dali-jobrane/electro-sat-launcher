@@ -1,25 +1,19 @@
 {
-  "enabled": true,
-  "label": "WELCOME",
-  "message": "Welcome to Electro-Sat! Enjoy a smooth and easy entertainment experience.",
+  "enabled": false,
+  "label": "OFFERS",
+  "message": "",
   "version": 2,
-  "active": true,
+  "active": false,
   "style": {
     "size": "small",
     "speed": "normal"
   },
   "items": [
     {
-      "enabled": true,
-      "label": "WELCOME",
-      "message": "Welcome to Electro-Sat! Enjoy a smooth and easy entertainment experience.",
-      "color": "gold"
-    },
-    {
-      "enabled": true,
+      "enabled": false,
       "label": "OFFERS",
-      "message": "test",
-      "color": "red"
+      "message": "",
+      "color": "gold"
     }
   ]
 }
