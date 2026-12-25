@@ -11,7 +11,24 @@ Publish each APK to a GitHub Release in `Dali-jobrane/electro-sat-launcher` usin
 The app drawer queries both Android TV and standard launcher activities. `QUERY_ALL_PACKAGES` is required so Android's package-visibility filtering does not hide installed launchable apps.
 
 The application UI and package identity are Electro-Sat. This source project retains the GNU GPL v3 license notice required for the upstream Android TV launcher foundation.
-# Live announcements
+## Announcements dashboard
 
-Edit `announcements.json` in the repository to change the bottom announcement bar. Set `enabled` to `true` to show it and `false` to hide it. `label` and `message` control the text. The launcher refreshes the file every minute while it is open. The GitHub file editor requires an account with write access to this repository.
+`docs/` is a static dashboard for GitHub Pages (Settings → Pages → Deploy from a branch → `gh-pages` / root). It is free and has no server. Anyone can open the page, but it can only save with a GitHub token that has write access to this repository.
 
+- Sign in with a **fine-grained** token limited to this repository with **Contents: read and write**. The dashboard links to a prefilled form. It accepts only the owner's account.
+- The token is encrypted in the browser with a password (PBKDF2 + AES-GCM) and is sent only to `api.github.com`. Never commit a token to this repository.
+- If a device is lost, revoke the token in GitHub → Settings → Developer settings.
+
+## announcements.json
+
+The launcher refreshes this file every minute while it is open, and keeps the last copy when offline. `active` shows or hides the bar, `style` sets `size` (`small`, `medium`, `large`), `speed` (`slow`, `normal`, `fast`) and `holdSeconds`, and `items` holds up to 10 messages with `enabled`, `label`, `message`, `color` (`gold`, `red`, `green`, `blue`) and optional UTC `start` / `end` times.
+
+The top-level `enabled`, `label` and `message` are for launcher 1.1.0 and earlier. Version 1.2.0 ignores them when `items` is present.
+
+## App store
+
+**Launcher Settings → App store** lists the apps in `catalog.json`, which the dashboard edits. New apps appear without a launcher update. Each app needs a `name` and a direct HTTPS `apkUrl`; `version`, `description` and `iconUrl` are optional. The launcher reads the package name from the downloaded APK, shows **Update** when `version` is newer than the installed one, and Android asks for confirmation before each install.
+
+## Releases
+
+On the owner's computer, double-click `update-github.bat`. It builds the APK with the local signing key, pushes the code to `main`, publishes `docs/` to the `gh-pages` branch, and opens a new pre-release page when `versionName` is new. It never overwrites `announcements.json` or `catalog.json`, because the dashboard owns them. Raise `versionName` and `versionCode` for each release, test the pre-release on one TV, then clear "Set as a pre-release" to offer it through **System update**.

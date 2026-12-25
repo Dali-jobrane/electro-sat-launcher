@@ -42,12 +42,15 @@ import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -61,6 +64,8 @@ public final class ElectroSatActivity extends Activity {
     private static final int WHITE = Color.WHITE;
     private static final int MUTED = Color.rgb(153, 153, 153);
     private static final int MAX_FAVORITES = 5;
+    private static final String PREF_ANNOUNCEMENTS = "announcements_json";
+    private static final int MAX_ANNOUNCEMENT_CHARS = 65536;
     private static final String PREF_UPDATE_DOWNLOAD_ID = "update_download_id";
     private static final int REQUEST_INSTALL_UPDATE = 603;
     private static final String DEFAULT_UPDATE_REPO = "Dali-jobrane/electro-sat-launcher";
@@ -76,9 +81,11 @@ public final class ElectroSatActivity extends Activity {
     private TextView updateNoticeMessage;
     private ProgressBar updateProgress;
     private TextView updateActionButton;
-    private LinearLayout announcementBar;
-    private TextView announcementLabel;
-    private TextView announcementText;
+    private LinearLayout homeContent;
+    private AnnouncementBar announcementBar;
+    private AppStore appStore;
+    private AnnouncementFeed announcementFeed;
+    private long serverClockOffset;
     private boolean announcementsActive;
     private int announcementRequest;
     private long installingDownloadId = -1L;
@@ -108,6 +115,8 @@ public final class ElectroSatActivity extends Activity {
         tvPackage = prefs.getString("tv_app", null);
         loadApps();
         loadFavorites();
+        restoreAnnouncements();
+        appStore = new AppStore(this, prefs, DEFAULT_UPDATE_REPO);
         setContentView(buildHome());
     }
 
@@ -120,13 +129,22 @@ public final class ElectroSatActivity extends Activity {
             refreshStatusIcons();
             restoreUpdateNotice();
             announcementsActive = true;
+            renderAnnouncements();
             loadAnnouncements();
+            appStore.onResume();
         }
+    }
+
+    @Override protected void onDestroy() {
+        if (appStore != null) appStore.onDestroy();
+        super.onDestroy();
     }
 
     @Override protected void onPause() {
         announcementsActive = false;
         announcementRequest++;
+        if (announcementBar != null) announcementBar.stop();
+        if (appStore != null) appStore.onPause();
         updateHandler.removeCallbacks(refreshAnnouncements);
         updateHandler.removeCallbacks(updatePoll);
         super.onPause();
@@ -218,6 +236,7 @@ public final class ElectroSatActivity extends Activity {
 
     private View buildHome() {
         if (updateNotice != null) hideUpdateNotice();
+        if (announcementBar != null) announcementBar.stop();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(58), dp(24), dp(58), dp(6));
@@ -246,28 +265,26 @@ public final class ElectroSatActivity extends Activity {
         FrameLayout screen = new FrameLayout(this);
         screen.addView(new GlowBackground(), new FrameLayout.LayoutParams(-1, -1));
         screen.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        announcementBar = new LinearLayout(this);
-        announcementBar.setGravity(Gravity.CENTER_VERTICAL);
-        announcementBar.setBackgroundColor(0xF21C1C1E);
-        announcementBar.setPadding(dp(18), 0, dp(18), 0);
-        announcementBar.setElevation(dp(8));
-        announcementBar.setFocusable(false);
-        announcementBar.setClickable(false);
-        announcementLabel = text("OFFERS", 11, 0xFFFFC45A, Typeface.BOLD);
-        announcementLabel.setGravity(Gravity.CENTER_VERTICAL);
-        announcementBar.addView(announcementLabel, new LinearLayout.LayoutParams(-2, -1));
-        announcementText = text("", 13, WHITE, Typeface.NORMAL);
-        announcementText.setSingleLine(true);
-        announcementText.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
-        announcementText.setMarqueeRepeatLimit(-1);
-        announcementText.setSelected(true);
-        LinearLayout.LayoutParams announcementTextParams = new LinearLayout.LayoutParams(0, -1, 1f);
-        announcementTextParams.leftMargin = dp(14);
-        announcementBar.addView(announcementText, announcementTextParams);
-        announcementBar.setVisibility(View.GONE);
+        homeContent = root;
+        announcementBar = new AnnouncementBar(this, height ->
+                homeContent.setPadding(dp(58), dp(24), dp(58), dp(6) + height));
         screen.addView(announcementBar, new FrameLayout.LayoutParams(-1, dp(24), Gravity.BOTTOM));
+        renderAnnouncements();
         homeScreen = screen;
         return screen;
+    }
+
+    /** Shows the last announcements that were received, so the bar survives a restart or an outage. */
+    private void restoreAnnouncements() {
+        String saved = prefs.getString(PREF_ANNOUNCEMENTS, null);
+        if (saved == null) return;
+        try { announcementFeed = AnnouncementFeed.parse(saved); }
+        catch (JSONException e) { prefs.edit().remove(PREF_ANNOUNCEMENTS).apply(); }
+    }
+
+    private void renderAnnouncements() {
+        if (!announcementsActive || announcementBar == null || announcementFeed == null) return;
+        announcementBar.show(announcementFeed, System.currentTimeMillis() + serverClockOffset);
     }
 
     private void loadAnnouncements() {
@@ -276,39 +293,45 @@ public final class ElectroSatActivity extends Activity {
         final int request = ++announcementRequest;
         new Thread(() -> {
             HttpURLConnection connection = null;
-            boolean enabled = false;
-            String label = "OFFERS";
-            String message = "";
+            AnnouncementFeed received = null;
+            String body = null;
+            long serverTime = 0L;
             try {
                 URL url = new URL("https://raw.githubusercontent.com/" + DEFAULT_UPDATE_REPO + "/main/announcements.json?time=" + System.currentTimeMillis());
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setConnectTimeout(8000);
                 connection.setReadTimeout(8000);
                 if (connection.getResponseCode() == HttpURLConnection.HTTP_OK) {
-                    StringBuilder body = new StringBuilder();
-                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) {
-                        String line;
-                        while ((line = reader.readLine()) != null) body.append(line);
+                    serverTime = connection.getDate();
+                    StringBuilder text = new StringBuilder();
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                        char[] buffer = new char[4096];
+                        int count;
+                        while ((count = reader.read(buffer)) != -1) {
+                            text.append(buffer, 0, count);
+                            if (text.length() > MAX_ANNOUNCEMENT_CHARS) throw new IOException("Announcements are too large");
+                        }
                     }
-                    JSONObject json = new JSONObject(body.toString());
-                    enabled = json.optBoolean("enabled", false);
-                    label = json.optString("label", "OFFERS").trim();
-                    message = json.optString("message", "").trim();
+                    body = text.toString();
+                    received = AnnouncementFeed.parse(body);
                 }
             } catch (Exception ignored) {
+                received = null;
             } finally {
                 if (connection != null) connection.disconnect();
             }
-            final boolean visible = enabled && !message.isEmpty();
-            final String title = label.isEmpty() ? "OFFERS" : label.substring(0, Math.min(16, label.length()));
-            final String content = message.substring(0, Math.min(500, message.length()));
+            final AnnouncementFeed feed = received;
+            final String json = body;
+            // TV boxes often have a wrong clock, so schedules follow the server's time.
+            final long offset = serverTime > 0 ? serverTime - System.currentTimeMillis() : 0L;
             runOnUiThread(() -> {
                 if (!announcementsActive || request != announcementRequest) return;
-                if (announcementBar != null) {
-                    announcementLabel.setText(title);
-                    announcementText.setText(content);
-                    announcementBar.setVisibility(visible ? View.VISIBLE : View.GONE);
+                if (feed != null) {
+                    announcementFeed = feed;
+                    serverClockOffset = offset;
+                    if (!json.equals(prefs.getString(PREF_ANNOUNCEMENTS, null))) prefs.edit().putString(PREF_ANNOUNCEMENTS, json).apply();
                 }
+                renderAnnouncements();
                 updateHandler.postDelayed(refreshAnnouncements, 60000L);
             });
         }, "electrosat-announcements").start();
@@ -600,11 +623,17 @@ public final class ElectroSatActivity extends Activity {
     private void showLauncherSettings() {
         LinearLayout panel = dialogPanel();
         panel.addView(dialogHeading("SETTINGS", "Personalize Electro-Sat"));
-        addActionRow(panel, "TV app", find(tvPackage) == null ? "Choose the app opened by the TV tile" : "Change the app opened by the TV tile", this::showTvPicker);
-        addActionRow(panel, "System update", "Check the installed version and download updates", () -> checkLatestUpdate(DEFAULT_UPDATE_REPO));
-        addActionRow(panel, "Set to default", "Choose Electro-Sat as the default home launcher", this::openDefaultHomeSettings);
-        addActionRow(panel, "Favorite apps", favorites.size() + " of " + MAX_FAVORITES + " visible slots in use", this::showAllApps);
-        addActionRow(panel, "Contact seller", "WhatsApp · " + SUPPORT_WHATSAPP_NUMBER, this::showSupportContact);
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        addActionRow(rows, "App store", "Download apps selected by Electro-Sat", appStore::show);
+        addActionRow(rows, "TV app", find(tvPackage) == null ? "Choose the app opened by the TV tile" : "Change the app opened by the TV tile", this::showTvPicker);
+        addActionRow(rows, "System update", "Check the installed version and download updates", () -> checkLatestUpdate(DEFAULT_UPDATE_REPO));
+        addActionRow(rows, "Set to default", "Choose Electro-Sat as the default home launcher", this::openDefaultHomeSettings);
+        addActionRow(rows, "Favorite apps", favorites.size() + " of " + MAX_FAVORITES + " visible slots in use", this::showAllApps);
+        addActionRow(rows, "Contact seller", "WhatsApp · " + SUPPORT_WHATSAPP_NUMBER, this::showSupportContact);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(rows);
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         showPanel(panel, dp(650), dp(520));
     }
 
@@ -688,7 +717,7 @@ public final class ElectroSatActivity extends Activity {
         }
     }
 
-    private int compareVersions(String first, String second) {
+    int compareVersions(String first, String second) {
         String[] a = first.replaceFirst("^[vV]", "").split("[.-]");
         String[] b = second.replaceFirst("^[vV]", "").split("[.-]");
         for (int i = 0; i < Math.max(a.length, b.length); i++) {
@@ -1162,7 +1191,7 @@ public final class ElectroSatActivity extends Activity {
         return heading;
     }
 
-    private LinearLayout dialogPanel() {
+    LinearLayout dialogPanel() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(22), dp(20), dp(22), dp(20));
@@ -1173,7 +1202,7 @@ public final class ElectroSatActivity extends Activity {
         return panel;
     }
 
-    private View dialogHeading(String title, String subtitle) {
+    View dialogHeading(String title, String subtitle) {
         LinearLayout heading = new LinearLayout(this);
         heading.setOrientation(LinearLayout.VERTICAL);
         heading.setPadding(dp(4), dp(2), dp(4), dp(14));
@@ -1204,7 +1233,7 @@ public final class ElectroSatActivity extends Activity {
         panel.addView(row, rowParams);
     }
 
-    private void showPanel(View panel, int width, int height) {
+    void showPanel(View panel, int width, int height) {
         AlertDialog dialog = new AlertDialog.Builder(this).create();
         dialog.setView(panel);
         dialog.setOnDismissListener(d -> { if (activeDialog == dialog) activeDialog = null; });
@@ -1232,7 +1261,27 @@ public final class ElectroSatActivity extends Activity {
         }
     }
 
-    private GradientDrawable tileDrawable(boolean focused) {
+    /** Opens an app that may have been installed after the app list was read. */
+    void launchPackage(String pkg, String name) {
+        if (find(pkg) == null) onAppsChanged();
+        App app = find(pkg);
+        if (app == null) { toast("Could not open " + name); return; }
+        if (activeDialog != null) activeDialog.dismiss();
+        launch(app);
+    }
+
+    void onAppsChanged() {
+        loadApps();
+        loadFavorites();
+        renderFavorites();
+    }
+
+    String packageForName(String name) {
+        for (App app : installed) if (app.name.equalsIgnoreCase(name)) return app.pkg;
+        return null;
+    }
+
+    GradientDrawable tileDrawable(boolean focused) {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF252629, 0xFF1A1B1E});
         d.setCornerRadius(dp(14));
         d.setStroke(dp(focused ? 2 : 1), focused ? 0xFFDEB16A : 0x555F6064);
@@ -1290,7 +1339,7 @@ public final class ElectroSatActivity extends Activity {
         return d;
     }
 
-    private TextView text(String value, int size, int color, int style) {
+    TextView text(String value, int size, int color, int style) {
         TextView tv = new TextView(this);
         tv.setText(value);
         tv.setTextColor(color);
@@ -1299,9 +1348,9 @@ public final class ElectroSatActivity extends Activity {
         return tv;
     }
 
-    private int dp(int value) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics())); }
+    int dp(int value) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics())); }
     private int dp(float value) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics())); }
-    private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); }
+    void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); }
 
     private static final class App {
         final String pkg, activity, name;

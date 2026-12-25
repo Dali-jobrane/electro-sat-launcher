@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#101116">
+  <title>Electro-Sat | لوحة التحكم</title>
+  <link rel="icon" href="logo.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <noscript>فعّل JavaScript لاستخدام اللوحة.</noscript>
+
+  <main id="gate" class="gate" hidden>
+    <img class="logo" src="logo.png" alt="Electro-Sat">
+    <form id="setup" class="panel" hidden>
+      <h1>ربط حساب GitHub</h1>
+      <p>تفعل هذا مرة واحدة على كل جهاز. تقبل اللوحة حساب <b dir="ltr">Dali-jobrane</b> فقط.</p>
+      <ol>
+        <li><a id="token-link" target="_blank" rel="noopener noreferrer">افتح صفحة إنشاء المفتاح في GitHub</a>. الصلاحية والمدة محددتان مسبقًا.</li>
+        <li>تحت <b dir="ltr">Repository access</b> اختر <b dir="ltr">Only select repositories</b> ثم <b dir="ltr">electro-sat-launcher</b> وحده.</li>
+        <li>اضغط <b dir="ltr">Generate token</b> وانسخ المفتاح والصقه هنا.</li>
+      </ol>
+      <label>مفتاح GitHub<input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required></label>
+      <label>كلمة سر للوحة<input id="pass-new" type="password" autocomplete="new-password" minlength="10" required><small>10 أحرف على الأقل. تشفّر المفتاح على هذا الجهاز ولا تُرسل إلى أي مكان.</small></label>
+      <label>أعد كلمة السر<input id="pass-again" type="password" autocomplete="new-password" minlength="10" required></label>
+      <button class="primary" type="submit">ربط ودخول</button>
+    </form>
+    <form id="unlock" class="panel" hidden>
+      <h1>تسجيل الدخول</h1>
+      <label>كلمة سر اللوحة<input id="pass" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">دخول</button>
+      <button class="link" type="button" id="forget">نسيت كلمة السر أو انتهى المفتاح؟ اربط من جديد</button>
+    </form>
+    <p id="gate-status" class="status" role="status"></p>
+  </main>
+
+  <div id="app" hidden>
+    <header class="top">
+      <img class="logo" src="logo.png" alt="Electro-Sat">
+      <nav aria-label="الأقسام">
+        <button type="button" data-page="ads" aria-current="page">الإعلانات</button>
+        <button type="button" data-page="apps">التطبيقات</button>
+      </nav>
+      <button type="button" class="outline" id="lock">قفل</button>
+    </header>
+
+    <main id="ads" class="page">
+      <section class="panel" aria-label="معاينة">
+        <div id="tv" class="tv"><div id="bar" class="bar"><b id="bar-label"></b><div id="bar-track" class="track"><span id="bar-text"></span></div></div><p id="tv-empty">الشريط مخفي الآن</p></div>
+        <small>معاينة تقريبية لأسفل شاشة التلفاز.</small>
+      </section>
+
+      <section class="panel">
+        <label class="switch"><span>إظهار الشريط على كل الأجهزة</span><input id="active" type="checkbox"></label>
+        <div class="fields">
+          <label>الحجم<select id="size"><option value="small">صغير</option><option value="medium">متوسط</option><option value="large">كبير</option></select></label>
+          <label>سرعة الحركة<select id="speed"><option value="slow">بطيئة</option><option value="normal">عادية</option><option value="fast">سريعة</option></select></label>
+          <label>مدة الإعلان القصير (ثوانٍ)<input id="hold" type="number" min="4" max="60" inputmode="numeric"></label>
+        </div>
+      </section>
+
+      <div class="head"><h2>الإعلانات</h2><button type="button" class="outline" id="add-ad">+ إعلان جديد</button></div>
+      <div id="ad-list" class="list"></div>
+      <p class="note">الإعلان الطويل يتحرك مرة كاملة ثم يأتي الذي بعده. الأجهزة التي ما زالت على الإصدار 1.1.0 تعرض أول إعلان مفعّل بلا موعد فقط.</p>
+    </main>
+
+    <main id="apps" class="page" hidden>
+      <div class="head"><h2>التطبيقات</h2><button type="button" class="outline" id="add-app">+ تطبيق جديد</button></div>
+      <p class="note">تظهر هذه التطبيقات في اللانشر تحت <b dir="ltr">Launcher settings → App store</b> دون تحديث اللانشر. استخدم رابطًا ينزّل الملف مباشرة، أو <a href="https://github.com/Dali-jobrane/electro-sat-launcher/upload/main/apps" target="_blank" rel="noopener noreferrer">ارفع APK إلى GitHub</a> (حتى 25 ميغابايت) وانسخ رابط صفحته.</p>
+      <div id="app-list" class="list"></div>
+    </main>
+
+    <footer class="publish">
+      <p id="status" class="status" role="status"></p>
+      <button type="button" class="outline" id="discard">تراجع</button>
+      <button type="button" class="primary" id="publish">نشر</button>
+    </footer>
+  </div>
+</body>
+</html>
