@@ -65,6 +65,7 @@ abstract class Page extends Layer {
         view.setPadding(0, Ui.u(24), 0, 0);
         // Focusable, so the remote still has somewhere to be on an empty page.
         view.setFocusable(true);
+        view.setDefaultFocusHighlightEnabled(false);
         body.addView(view);
     }
 

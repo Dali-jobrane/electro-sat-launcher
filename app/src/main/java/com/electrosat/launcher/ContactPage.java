@@ -17,6 +17,7 @@ final class ContactPage extends Page {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, Ui.u(20), 0, 0);
         row.setFocusable(true);
+        row.setDefaultFocusHighlightEnabled(false);
         ImageView code = new ImageView(host);
         code.setImageResource(R.drawable.contact_qr);
         code.setBackground(Ui.shape(0xFFFFFFFF, 16));

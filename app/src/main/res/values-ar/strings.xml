@@ -3,7 +3,7 @@
     <string name="tv_eyebrow">تلفازك</string>
     <string name="tv_choose">اختر تطبيق التلفاز</string>
     <string name="tv_choose_hint">اضغط OK لتحديد التطبيق الذي يفتحه هذا الزر</string>
-    <string name="hint_open">OK للفتح  ·  اضغط مطولًا للخيارات</string>
+    <string name="hint_open">\u200FOK للفتح  ·  اضغط مطولًا للخيارات</string>
     <string name="hint_ok">اضغط OK للفتح</string>
     <string name="favorite">تطبيق مفضل</string>
     <string name="add_title">أضف تطبيقًا</string>

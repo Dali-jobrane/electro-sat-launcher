@@ -1,6 +1,7 @@
 package com.electrosat.launcher;
 
 import android.annotation.SuppressLint;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -90,7 +91,12 @@ final class Home extends FrameLayout {
         dock.setClipChildren(false);
         dock.setClipToPadding(false);
         dock.setPadding(Ui.u(Ui.MARGIN), Ui.u(12), Ui.u(Ui.MARGIN), Ui.u(12));
-        dockScroll = new HorizontalScrollView(host);
+        dockScroll = new HorizontalScrollView(host) {
+            // Keeps the screen's margin beside the focused tile, and so part of the next one in view.
+            @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect tile) {
+                return super.computeScrollDeltaToGetChildRectOnScreen(new Rect(tile.left - Ui.u(Ui.MARGIN), tile.top, tile.right + Ui.u(Ui.MARGIN), tile.bottom));
+            }
+        };
         dockScroll.setHorizontalScrollBarEnabled(false);
         dockScroll.setOverScrollMode(OVER_SCROLL_NEVER);
         dockScroll.setFocusable(false);
@@ -261,7 +267,10 @@ final class Home extends FrameLayout {
     private void focus(String key) {
         View tile = key == null ? null : dock.findViewWithTag(key);
         if (tile == null) tile = dock.getChildAt(0);
-        if (tile != null) tile.requestFocus();
+        if (tile == null) return;
+        tile.requestFocus();
+        // With a mouse or a touch screen nothing takes the focus, and the stage still has to be filled.
+        if (!tile.isFocused() && tile instanceof Tile && ((Tile) tile).onFocused != null) ((Tile) tile).onFocused.run();
     }
 
     /* ---------- moving an app along the row ---------- */

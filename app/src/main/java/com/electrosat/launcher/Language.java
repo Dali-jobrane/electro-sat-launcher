@@ -3,6 +3,7 @@ package com.electrosat.launcher;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 
 import java.util.Locale;
 
@@ -21,9 +22,13 @@ final class Language {
 
     static Context wrap(Context base) {
         String code = code(base);
-        if (code.isEmpty()) return base;
+        if (code.isEmpty()) {
+            Locale.setDefault(Resources.getSystem().getConfiguration().getLocales().get(0));
+            return base;
+        }
         // Tunisian Arabic keeps the 0-9 digits people there use.
         Locale locale = code.equals("ar") ? new Locale("ar", "TN") : new Locale(code);
+        Locale.setDefault(locale); // The clock and the date read this one.
         Configuration config = new Configuration(base.getResources().getConfiguration());
         config.setLocale(locale);
         config.setLayoutDirection(locale);
