@@ -1,13 +1,17 @@
 'use strict';
-// The page itself is public and holds no secrets. Every write goes to GitHub with the owner's own
-// token, and GitHub rejects it unless that token may write to this repository.
+// Sign-in without a server: login.json holds the owner's GitHub token encrypted with the user name and
+// password, which never leave the browser. The file is public, so its safety rests on the password: keep
+// the length rule and the slow key derivation. GitHub itself checks the token on every write.
 if (window.top !== window.self) { document.documentElement.remove(); throw new Error('Framing is not allowed'); }
 
 const OWNER = 'Dali-jobrane';
 const REPO = 'electro-sat-launcher';
 const API = 'https://api.github.com';
 const VAULT = 'electro-sat-dashboard-vault';
-const KDF_ROUNDS = 600000;
+const VAULT_ROUNDS = 600000;   // the first version of the dashboard kept the token on each device
+const LOGIN_FILE = 'login.json';
+const LOGIN_ROUNDS = 1000000;
+const MIN_PASSWORD = 16;
 const LOCK_AFTER = 15 * 60 * 1000;
 const MAX_ITEMS = 10;
 const COLORS = {gold: ['ذهبي', '#ffc45a'], red: ['أحمر', '#ff7a6b'], green: ['أخضر', '#6fdc97'], blue: ['أزرق', '#7dbbff']};
@@ -19,6 +23,8 @@ const $ = id => document.getElementById(id);
 const encoder = new TextEncoder();
 let token = null, page = 'ads', busy = false, lastUse = Date.now();
 const docs = {ads: null, apps: null};   // each: {draft, saved, sha}
+let account = null;    // the contents of login.json with its sha, or null when there is none yet
+let renewal = null;    // the user name and password to keep when an expired token is replaced
 
 /* ---------- helpers ---------- */
 function el(tag, props = {}, ...children) {
@@ -32,18 +38,33 @@ const fromBase64 = text => Uint8Array.from(atob(text.replace(/\s/g, '')), c => c
 const pretty = data => JSON.stringify(data, null, 2) + '\n';
 
 /* ---------- encrypted token ---------- */
-async function deriveKey(password, salt) {
-  const base = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: KDF_ROUNDS}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
+async function deriveKey(password, salt, rounds) {
+  const base = await crypto.subtle.importKey('raw', encoder.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
 }
-async function saveVault(secret, password) {
+const userBytes = user => encoder.encode(user.normalize('NFKC').trim().toLowerCase());
+async function sealToken(secret, user, password) {
   const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const data = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, await deriveKey(password, salt), encoder.encode(secret));
-  localStorage.setItem(VAULT, JSON.stringify({salt: toBase64(salt), iv: toBase64(iv), data: toBase64(new Uint8Array(data))}));
+  const key = await deriveKey(password, salt, LOGIN_ROUNDS);
+  const data = await crypto.subtle.encrypt({name: 'AES-GCM', iv, additionalData: userBytes(user)}, key, encoder.encode(secret));
+  return {version: 1, rounds: LOGIN_ROUNDS, salt: toBase64(salt), iv: toBase64(iv), data: toBase64(new Uint8Array(data))};
+}
+async function openToken(user, password) {
+  const key = await deriveKey(password, fromBase64(account.salt), account.rounds);
+  const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: fromBase64(account.iv), additionalData: userBytes(user)}, key, fromBase64(account.data));
+  return new TextDecoder().decode(plain);
+}
+async function saveAccount(user, password) {
+  const box = await sealToken(token, user, password);
+  const saved = await api(filePath(LOGIN_FILE), {method: 'PUT', body: JSON.stringify({
+    message: 'Update dashboard sign-in', branch: 'main', sha: account ? account.sha : undefined, content: toBase64(encoder.encode(pretty(box)))
+  })});
+  account = {...box, sha: saved.content.sha};
+  localStorage.removeItem(VAULT);
 }
 async function openVault(password) {
   const box = JSON.parse(localStorage.getItem(VAULT));
-  const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: fromBase64(box.iv)}, await deriveKey(password, fromBase64(box.salt)), fromBase64(box.data));
+  const plain = await crypto.subtle.decrypt({name: 'AES-GCM', iv: fromBase64(box.iv)}, await deriveKey(password, fromBase64(box.salt), VAULT_ROUNDS), fromBase64(box.data));
   return new TextDecoder().decode(plain);
 }
 
@@ -52,10 +73,16 @@ class ApiError extends Error { constructor(status) { super('HTTP ' + status); th
 async function api(path, options = {}, secret = token) {
   const response = await fetch(API + path, {
     ...options, cache: 'no-store', credentials: 'omit', redirect: 'error',
-    headers: {Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + secret, 'X-GitHub-Api-Version': '2022-11-28'}
+    headers: {Accept: 'application/vnd.github+json', ...(secret ? {Authorization: 'Bearer ' + secret} : {}), 'X-GitHub-Api-Version': '2022-11-28'}
   });
   if (!response.ok) throw new ApiError(response.status);
   return response.json();
+}
+async function readAccount() {
+  try {
+    const file = await api(filePath(LOGIN_FILE) + '?ref=main');
+    account = {...JSON.parse(new TextDecoder().decode(fromBase64(file.content))), sha: file.sha};
+  } catch (error) { if (error.status !== 404) throw error; account = null; }
 }
 const filePath = name => `/repos/${OWNER}/${REPO}/contents/${name}`;
 async function checkOwner(secret) {
@@ -63,9 +90,9 @@ async function checkOwner(secret) {
   if (String(user.login).toLowerCase() !== OWNER.toLowerCase()) throw new Error('owner');
 }
 function explain(error) {
-  if (error.message === 'owner') return 'هذا المفتاح ليس لحساب ' + OWNER + '.';
-  if (error.status === 401) return 'المفتاح غير صالح أو انتهت مدته. أنشئ مفتاحًا جديدًا واربطه.';
-  if (error.status === 403 || error.status === 404) return 'المفتاح لا يملك صلاحية الكتابة على ' + REPO + '. راجع خطوتي المستودع والصلاحية.';
+  if (error.message === 'owner') return 'هذا الرمز ليس لحساب ' + OWNER + '.';
+  if (error.status === 401) return 'انتهى الربط مع GitHub أو أُلغي. اربط اللوحة من جديد.';
+  if (error.status === 403 || error.status === 404) return 'الربط مع GitHub لا يسمح بالكتابة على ' + REPO + '. راجع خطوتي المستودع والصلاحية.';
   if (error.status === 409 || error.status === 422) return 'تغيّر الملف في GitHub منذ فتحته. اضغط «تراجع» لتحميل آخر نسخة ثم أعد التعديل.';
   if (error.status) return 'رد GitHub بخطأ ' + error.status + '. حاول بعد قليل.';
   return 'تعذر الاتصال بـ GitHub. تحقق من الإنترنت ثم أعد المحاولة.';
@@ -142,14 +169,23 @@ function problem(key) {
 }
 
 /* ---------- screens ---------- */
-function showGate(message = '', kind = '') {
+function showGate(message = '', kind = '', form = '') {
   $('app').hidden = true; $('gate').hidden = false;
-  const known = !!localStorage.getItem(VAULT);
-  $('unlock').hidden = !known; $('setup').hidden = known;
-  $(known ? 'pass' : 'token').focus();
+  form = form || (account ? 'login' : localStorage.getItem(VAULT) ? 'unlock' : 'setup');
+  for (const id of ['login', 'unlock', 'setup']) $(id).hidden = id !== form;
+  $('relink').hidden = form === 'setup';
+  $(form).querySelector('input').focus();
   say('gate-status', message, kind);
 }
 function lock(message = '') { token = null; showGate(message); }
+function openPage(key) {
+  page = key;
+  document.querySelectorAll('[data-page]').forEach(b => { if (b.dataset.page === key) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  for (const name of ['ads', 'apps', 'account']) $(name).hidden = name !== key;
+  $('footer').hidden = key === 'account';
+  $('account-title').textContent = account ? 'تغيير اسم المستخدم وكلمة السر' : 'اختر اسم مستخدم وكلمة سر';
+  refresh(); restartPreview();
+}
 async function enter(secret) {
   await checkOwner(secret);
   token = secret;
@@ -157,9 +193,10 @@ async function enter(secret) {
   catch (error) { token = null; throw error; }
   lastUse = Date.now();
   $('gate').hidden = true; $('app').hidden = false;
-  render(); refresh();
+  render(); openPage(account ? page : 'account');
 }
 function refresh() {
+  if (page === 'account') return;
   const changed = dirty(page);
   $('publish').disabled = busy || !changed;
   $('discard').disabled = busy;
@@ -264,23 +301,66 @@ async function working(form, task) {
   controls.forEach(c => { c.disabled = true; });
   say('gate-status', 'جارٍ التحقق…');
   try { await task(); say('gate-status', ''); form.reset(); }
-  catch (error) { say('gate-status', error.name === 'OperationError' ? 'كلمة السر غير صحيحة.' : explain(error), 'bad'); }
+  catch (error) { say('gate-status', error.name === 'OperationError' ? 'اسم المستخدم أو كلمة السر غير صحيحة.' : explain(error), 'bad'); }
   finally { controls.forEach(c => { c.disabled = false; }); }
 }
-$('setup').addEventListener('submit', event => {
+$('login').addEventListener('submit', event => {
   event.preventDefault();
-  const secret = $('token').value.trim(), password = $('pass-new').value;
-  if (!secret.startsWith('github_pat_')) { say('gate-status', 'استخدم مفتاحًا من نوع Fine-grained يبدأ بـ github_pat_ لأنه محصور بمستودع واحد.', 'bad'); return; }
-  if (password !== $('pass-again').value) { say('gate-status', 'كلمتا السر غير متطابقتين.', 'bad'); return; }
-  working($('setup'), async () => { await enter(secret); await saveVault(secret, password); });
+  const user = $('user').value, password = $('password').value;
+  working($('login'), async () => {
+    const secret = await openToken(user, password);
+    try { await enter(secret); }
+    catch (error) {
+      if (error.status !== 401) throw error;
+      renewal = {user, password};
+      setTimeout(() => showGate('كلمة السر صحيحة، لكن الربط مع GitHub انتهى. اربطه مرة واحدة وستبقى كلمة السر نفسها.', 'bad', 'setup'));
+    }
+  });
 });
 $('unlock').addEventListener('submit', event => {
   event.preventDefault();
   working($('unlock'), async () => enter(await openVault($('pass').value)));
 });
-$('forget').addEventListener('click', () => {
-  if (!confirm('سيُحذف المفتاح المحفوظ من هذا الجهاز. هل تتابع؟')) return;
-  localStorage.removeItem(VAULT); showGate('احذف المفتاح القديم من إعدادات GitHub أيضًا.');
+$('setup').addEventListener('submit', event => {
+  event.preventDefault();
+  const secret = $('token').value.trim();
+  if (!secret.startsWith('github_pat_')) { say('gate-status', 'استخدم رمزًا من نوع Fine-grained يبدأ بـ github_pat_ لأنه محصور بمستودع واحد.', 'bad'); return; }
+  working($('setup'), async () => {
+    await enter(secret);
+    const keep = renewal;
+    renewal = null;
+    if (!keep) { openPage('account'); return; }
+    try { await saveAccount(keep.user, keep.password); }
+    catch (error) { openPage('account'); say('account-status', explain(error), 'bad'); }
+  });
+});
+$('relink').addEventListener('click', () => { renewal = null; showGate('اربط اللوحة من جديد ثم اختر كلمة سر جديدة.', '', 'setup'); });
+$('suggest').addEventListener('click', () => {
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789', pick = () => {   // no look-alikes such as l and 1
+    for (;;) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 248) return letters[n % 31]; }
+  };
+  const password = Array.from({length: 4}, () => Array.from({length: 5}, pick).join('')).join('-');
+  for (const id of ['new-pass', 'new-again']) { $(id).type = 'text'; $(id).value = password; }
+  say('account-status', 'احفظ كلمة السر هذه في مكان آمن قبل الضغط على «حفظ».');
+});
+$('account-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const user = $('new-user').value.trim(), password = $('new-pass').value;
+  const issue = user.length < 3 ? 'اسم المستخدم قصير.'
+    : password !== $('new-again').value ? 'كلمتا السر غير متطابقتين.'
+    : [...password].length < MIN_PASSWORD ? `كلمة السر قصيرة: ${[...password].length} من ${MIN_PASSWORD} حرفًا.`
+    : new Set(password).size < 8 || /^\d+$/.test(password) || password.toLowerCase().includes(user.toLowerCase()) ? 'كلمة السر سهلة التخمين. نوّع الأحرف ولا تضع فيها اسم المستخدم.' : '';
+  if (issue) { say('account-status', issue, 'bad'); return; }
+  const button = $('account-form').querySelector('[type=submit]');
+  button.disabled = true; busy = true; say('account-status', 'جارٍ الحفظ…');
+  try {
+    await saveAccount(user, password);
+    $('account-form').reset();
+    for (const id of ['new-pass', 'new-again']) $(id).type = 'password';
+    openPage('account');
+    say('account-status', 'تم. من الآن تدخل باسم المستخدم وكلمة السر من أي جهاز.', 'good');
+  } catch (error) { say('account-status', explain(error), 'bad'); }
+  busy = false; button.disabled = false;
 });
 $('lock').addEventListener('click', () => lock());
 $('publish').addEventListener('click', async () => {
@@ -315,12 +395,7 @@ $('add-app').addEventListener('click', () => {
   docs.apps.draft.push(Object.fromEntries(APP_FIELDS.map(key => [key, ''])));
   renderApps(); edited(); $('app-list').lastElementChild.querySelector('input').focus();
 });
-document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => {
-  page = button.dataset.page;
-  document.querySelectorAll('[data-page]').forEach(b => { if (b === button) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  for (const key of Object.keys(FILES)) $(key).hidden = key !== page;
-  refresh(); restartPreview();
-}));
+document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => openPage(button.dataset.page)));
 for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { lastUse = Date.now(); }, true);
 setInterval(() => {
   if (token && !busy && Date.now() - lastUse > LOCK_AFTER) lock('قُفلت اللوحة لعدم الاستخدام. تعديلاتك ما زالت هنا.');
@@ -328,6 +403,6 @@ setInterval(() => {
 window.addEventListener('beforeunload', event => { if (dirty('ads') || dirty('apps')) event.preventDefault(); });
 
 $('token-link').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
-  name: 'Electro-Sat Dashboard', description: 'Edit announcements and apps for ' + REPO, target_name: OWNER, expires_in: '90', contents: 'write'
+  name: 'Electro-Sat Dashboard', description: 'Edit announcements and apps for ' + REPO, target_name: OWNER, expires_in: '366', contents: 'write'
 });
-showGate();
+readAccount().then(() => showGate(), () => showGate('تعذر الاتصال بـ GitHub. تحقق من الإنترنت ثم أعد تحميل الصفحة.', 'bad', 'login'));

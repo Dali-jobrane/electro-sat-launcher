@@ -17,25 +17,30 @@
 
   <main id="gate" class="gate" hidden>
     <img class="logo" src="logo.png" alt="Electro-Sat">
-    <form id="setup" class="panel" hidden>
-      <h1>ربط حساب GitHub</h1>
-      <p>تفعل هذا مرة واحدة على كل جهاز. تقبل اللوحة حساب <b dir="ltr">Dali-jobrane</b> فقط.</p>
-      <ol>
-        <li><a id="token-link" target="_blank" rel="noopener noreferrer">افتح صفحة إنشاء المفتاح في GitHub</a>. الصلاحية والمدة محددتان مسبقًا.</li>
-        <li>تحت <b dir="ltr">Repository access</b> اختر <b dir="ltr">Only select repositories</b> ثم <b dir="ltr">electro-sat-launcher</b> وحده.</li>
-        <li>اضغط <b dir="ltr">Generate token</b> وانسخ المفتاح والصقه هنا.</li>
-      </ol>
-      <label>مفتاح GitHub<input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required></label>
-      <label>كلمة سر للوحة<input id="pass-new" type="password" autocomplete="new-password" minlength="10" required><small>10 أحرف على الأقل. تشفّر المفتاح على هذا الجهاز ولا تُرسل إلى أي مكان.</small></label>
-      <label>أعد كلمة السر<input id="pass-again" type="password" autocomplete="new-password" minlength="10" required></label>
-      <button class="primary" type="submit">ربط ودخول</button>
+    <form id="login" class="panel" hidden>
+      <h1>تسجيل الدخول</h1>
+      <label>اسم المستخدم<input id="user" type="text" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label>كلمة السر<input id="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">دخول</button>
     </form>
     <form id="unlock" class="panel" hidden>
       <h1>تسجيل الدخول</h1>
+      <p>أدخل كلمة السر الحالية مرة أخيرة، ثم اختر اسم مستخدم وكلمة سر للدخول من أي جهاز.</p>
       <label>كلمة سر اللوحة<input id="pass" type="password" autocomplete="current-password" required></label>
       <button class="primary" type="submit">دخول</button>
-      <button class="link" type="button" id="forget">نسيت كلمة السر أو انتهى المفتاح؟ اربط من جديد</button>
     </form>
+    <form id="setup" class="panel" hidden>
+      <h1 id="setup-title">ربط اللوحة بـ GitHub</h1>
+      <p>خطوة واحدة لصاحب الحساب <b dir="ltr">Dali-jobrane</b>. بعدها يكون الدخول باسم مستخدم وكلمة سر فقط.</p>
+      <ol>
+        <li><a id="token-link" target="_blank" rel="noopener noreferrer">افتح صفحة الربط في GitHub</a>.</li>
+        <li>تحت <b dir="ltr">Repository access</b> اختر <b dir="ltr">Only select repositories</b> ثم <b dir="ltr">electro-sat-launcher</b> وحده.</li>
+        <li>اضغط <b dir="ltr">Generate token</b> وانسخ الرمز والصقه هنا.</li>
+      </ol>
+      <label>رمز الربط<input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required></label>
+      <button class="primary" type="submit">ربط</button>
+    </form>
+    <button class="link" type="button" id="relink" hidden>نسيت كلمة السر؟</button>
     <p id="gate-status" class="status" role="status"></p>
   </main>
 
@@ -45,6 +50,7 @@
       <nav aria-label="الأقسام">
         <button type="button" data-page="ads" aria-current="page">الإعلانات</button>
         <button type="button" data-page="apps">التطبيقات</button>
+        <button type="button" data-page="account">الحساب</button>
       </nav>
       <button type="button" class="outline" id="lock">قفل</button>
     </header>
@@ -74,7 +80,20 @@
       <div id="app-list" class="list"></div>
     </main>
 
-    <footer class="publish">
+    <main id="account" class="page" hidden>
+      <form id="account-form" class="panel">
+        <h2 id="account-title">اختر اسم مستخدم وكلمة سر</h2>
+        <p>تدخل بهما من أي هاتف أو حاسوب. احفظهما في هاتفك عندما يعرض عليك ذلك.</p>
+        <label>اسم المستخدم<input id="new-user" type="text" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="40" required></label>
+        <label>كلمة السر<input id="new-pass" type="password" dir="ltr" autocomplete="new-password" autocapitalize="none" spellcheck="false" required><small>16 حرفًا على الأقل. كلما كانت أطول وأغرب كانت لوحتك أصعب على المخترقين.</small></label>
+        <button type="button" class="outline" id="suggest">اقترح كلمة سر قوية</button>
+        <label>أعد كلمة السر<input id="new-again" type="password" dir="ltr" autocomplete="new-password" autocapitalize="none" spellcheck="false" required></label>
+        <button type="submit" class="primary">حفظ</button>
+        <p id="account-status" class="status" role="status"></p>
+      </form>
+    </main>
+
+    <footer class="publish" id="footer">
       <p id="status" class="status" role="status"></p>
       <button type="button" class="outline" id="discard">تراجع</button>
       <button type="button" class="primary" id="publish">نشر</button>

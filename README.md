@@ -15,9 +15,9 @@ The application UI and package identity are Electro-Sat. This source project ret
 
 `docs/` is a static dashboard for GitHub Pages (Settings → Pages → Deploy from a branch → `gh-pages` / root). It is free and has no server. Anyone can open the page, but it can only save with a GitHub token that has write access to this repository.
 
-- Sign in with a **fine-grained** token limited to this repository with **Contents: read and write**. The dashboard links to a prefilled form. It accepts only the owner's account.
-- The token is encrypted in the browser with a password (PBKDF2 + AES-GCM) and is sent only to `api.github.com`. Never commit a token to this repository.
-- If a device is lost, revoke the token in GitHub → Settings → Developer settings.
+- Sign in with a user name and password from any device. `login.json` holds the owner's GitHub token, encrypted in the browser with them (PBKDF2 + AES-GCM). That file is public, so the password must be long: the dashboard requires at least 16 characters.
+- The token is **fine-grained**, limited to this repository with **Contents: read and write**. It is pasted once when the dashboard is linked, and again only when it expires. Never commit a plain token.
+- Changing the password does not lock out someone who knows the old one, because earlier versions of `login.json` stay in the history. If a password leaks, delete the token in GitHub → Settings → Developer settings and link the dashboard again.
 
 ## announcements.json
 
