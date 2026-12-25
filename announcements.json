@@ -1,16 +1,16 @@
 {
-  "enabled": false,
+  "enabled": true,
   "label": "OFFERS",
-  "message": "",
+  "message": "test1",
   "version": 2,
-  "active": false,
+  "active": true,
   "style": {
     "size": "small",
     "speed": "normal"
   },
   "items": [
     {
-      "enabled": false,
+      "enabled": true,
       "label": "OFFERS",
       "message": "test1",
       "color": "blue"
