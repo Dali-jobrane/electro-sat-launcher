@@ -6,6 +6,13 @@
       "version": "",
       "description": "",
       "iconUrl": ""
+    },
+    {
+      "name": "wi play",
+      "apkUrl": "https://wiplay.cam/telechargement/latest",
+      "version": "",
+      "description": "",
+      "iconUrl": ""
     }
   ]
 }
