@@ -37,7 +37,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -54,9 +53,7 @@ import java.util.concurrent.Executors;
 final class AppStore {
     private static final String PREF_CATALOG = "store_catalog_json";
     private static final String PREF_STATE = "store_state_json";
-    private static final int MAX_CATALOG_BYTES = 512 * 1024;
     private static final int MAX_ICON_BYTES = 2 * 1024 * 1024;
-    private static final long REFRESH_MS = 60000L;
     private static final long POLL_MS = 700L;
 
     private enum Status { AVAILABLE, UPDATE, SEARCHING, DOWNLOADING, CHECKING, READY, INSTALLED }
@@ -73,7 +70,7 @@ final class AppStore {
     private final ElectroSatActivity host;
     private final SharedPreferences prefs;
     private final DownloadManager downloads;
-    private final String catalogUrl;
+    private final LiveRepo repo;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final ExecutorService files = Executors.newSingleThreadExecutor();
@@ -99,11 +96,11 @@ final class AppStore {
     private boolean open;
     private boolean resumed = true;
 
-    AppStore(ElectroSatActivity host, SharedPreferences prefs, String repo) {
+    AppStore(ElectroSatActivity host, SharedPreferences prefs, LiveRepo repo) {
         this.host = host;
         this.prefs = prefs;
         downloads = (DownloadManager) host.getSystemService(Context.DOWNLOAD_SERVICE);
-        catalogUrl = "https://raw.githubusercontent.com/" + repo + "/main/catalog.json";
+        this.repo = repo;
         try { state = new JSONObject(prefs.getString(PREF_STATE, "{}")); }
         catch (JSONException e) { state = new JSONObject(); }
         String saved = prefs.getString(PREF_CATALOG, null);
@@ -175,7 +172,7 @@ final class AppStore {
             String body = null;
             List<AppCatalog.Entry> received = null;
             try {
-                body = new String(download(catalogUrl + "?time=" + System.currentTimeMillis(), MAX_CATALOG_BYTES), StandardCharsets.UTF_8);
+                body = repo.read("catalog.json");
                 received = AppCatalog.parse(body);
             } catch (IOException | JSONException | RuntimeException ignored) { }
             final String json = body;
@@ -192,7 +189,7 @@ final class AppStore {
                 }
                 if (open && resumed) {
                     handler.removeCallbacks(fetch);
-                    handler.postDelayed(fetch, REFRESH_MS);
+                    handler.postDelayed(fetch, LiveRepo.REFRESH_MS);
                 }
             });
         });

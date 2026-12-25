@@ -361,7 +361,7 @@ $('account-form').addEventListener('submit', async event => {
     $('account-form').reset();
     for (const id of ['new-pass', 'new-again']) $(id).type = 'password';
     openPage('account');
-    say('account-status', 'تم. من الآن تدخل باسم المستخدم وكلمة السر من أي جهاز.', 'good');
+    say('account-status', 'تم. تدخل بهما من أي جهاز، وقد تحتاج الأجهزة الأخرى إلى 5 دقائق.', 'good');
   } catch (error) { say('account-status', explain(error), 'bad'); }
   busy = false; button.disabled = false;
 });
@@ -377,7 +377,7 @@ $('publish').addEventListener('click', async () => {
       message: 'Update ' + FILES[key] + ' from dashboard', branch: 'main', sha: doc.sha, content: toBase64(encoder.encode(body))
     })});
     doc.sha = saved.content.sha; doc.saved = body;
-    result = [key === 'ads' ? 'نُشر. يصل إلى الأجهزة خلال دقائق.' : 'نُشر. تظهر التطبيقات في متجر اللانشر خلال دقائق.', 'good'];
+    result = [key === 'ads' ? 'نُشر. يصل إلى الأجهزة خلال ثوانٍ، وإلى الإصدارات القديمة خلال دقائق.' : 'نُشر. تظهر في متجر اللانشر خلال ثوانٍ، وفي الإصدارات القديمة خلال دقائق.', 'good'];
   } catch (error) { result = [explain(error), 'bad']; }
   busy = false; refresh(); say('status', ...result);
 });

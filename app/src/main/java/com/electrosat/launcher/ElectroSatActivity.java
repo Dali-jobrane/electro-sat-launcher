@@ -46,11 +46,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
-import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -65,7 +63,6 @@ public final class ElectroSatActivity extends Activity {
     private static final int MUTED = Color.rgb(153, 153, 153);
     private static final int MAX_FAVORITES = 5;
     private static final String PREF_ANNOUNCEMENTS = "announcements_json";
-    private static final int MAX_ANNOUNCEMENT_CHARS = 65536;
     private static final String PREF_UPDATE_DOWNLOAD_ID = "update_download_id";
     private static final int REQUEST_INSTALL_UPDATE = 603;
     private static final String DEFAULT_UPDATE_REPO = "Dali-jobrane/electro-sat-launcher";
@@ -84,6 +81,7 @@ public final class ElectroSatActivity extends Activity {
     private LinearLayout homeContent;
     private AnnouncementBar announcementBar;
     private AppStore appStore;
+    private final LiveRepo liveRepo = new LiveRepo(DEFAULT_UPDATE_REPO);
     private AnnouncementFeed announcementFeed;
     private boolean announcementsActive;
     private int announcementRequest;
@@ -115,7 +113,7 @@ public final class ElectroSatActivity extends Activity {
         loadApps();
         loadFavorites();
         restoreAnnouncements();
-        appStore = new AppStore(this, prefs, DEFAULT_UPDATE_REPO);
+        appStore = new AppStore(this, prefs, liveRepo);
         setContentView(buildHome());
     }
 
@@ -291,32 +289,12 @@ public final class ElectroSatActivity extends Activity {
         updateHandler.removeCallbacks(refreshAnnouncements);
         final int request = ++announcementRequest;
         new Thread(() -> {
-            HttpURLConnection connection = null;
             AnnouncementFeed received = null;
             String body = null;
             try {
-                URL url = new URL("https://raw.githubusercontent.com/" + DEFAULT_UPDATE_REPO + "/main/announcements.json?time=" + System.currentTimeMillis());
-                connection = (HttpURLConnection) url.openConnection();
-                connection.setConnectTimeout(8000);
-                connection.setReadTimeout(8000);
-                if (connection.getResponseCode() == HttpURLConnection.HTTP_OK) {
-                    StringBuilder text = new StringBuilder();
-                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
-                        char[] buffer = new char[4096];
-                        int count;
-                        while ((count = reader.read(buffer)) != -1) {
-                            text.append(buffer, 0, count);
-                            if (text.length() > MAX_ANNOUNCEMENT_CHARS) throw new IOException("Announcements are too large");
-                        }
-                    }
-                    body = text.toString();
-                    received = AnnouncementFeed.parse(body);
-                }
-            } catch (Exception ignored) {
-                received = null;
-            } finally {
-                if (connection != null) connection.disconnect();
-            }
+                body = liveRepo.read("announcements.json");
+                received = AnnouncementFeed.parse(body);
+            } catch (Exception ignored) { }
             final AnnouncementFeed feed = received;
             final String json = body;
             runOnUiThread(() -> {
@@ -326,7 +304,7 @@ public final class ElectroSatActivity extends Activity {
                     if (!json.equals(prefs.getString(PREF_ANNOUNCEMENTS, null))) prefs.edit().putString(PREF_ANNOUNCEMENTS, json).apply();
                 }
                 renderAnnouncements();
-                updateHandler.postDelayed(refreshAnnouncements, 60000L);
+                updateHandler.postDelayed(refreshAnnouncements, LiveRepo.REFRESH_MS);
             });
         }, "electrosat-announcements").start();
     }
