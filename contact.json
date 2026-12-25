@@ -4,7 +4,7 @@
       "type": "whatsapp",
       "label": "",
       "value": "+216 21 073 516",
-      "enabled": false
+      "enabled": true
     }
   ]
 }
