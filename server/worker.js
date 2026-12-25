@@ -162,13 +162,14 @@ async function route(request, env, url) {
       const access = await github(data.token, repo(''));
       if (!access.data.permissions || !access.data.permissions.push) refuse(400, 'token');
     } catch (error) { await failed(db, keys); if (error.code === 'link' || error.code === 'missing') refuse(400, 'token'); throw error; }
-    const taken = await db.prepare('SELECT owner FROM users WHERE id = ?').bind(id).first();
-    if (taken && !taken.owner) refuse(409, 'taken');
+    const taken = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+    if (taken && !taken.owner && !same(await seal(taken.salt, key), taken.hash)) refuse(409, 'taken');
     const salt = random(), hash = await seal(salt, key);
+    // Another owner is stopped, not deleted: the new one decides what happens to that account.
     await db.batch([
-      db.prepare('DELETE FROM sessions WHERE user IN (SELECT id FROM users WHERE owner = 1)'),
-      db.prepare('DELETE FROM users WHERE owner = 1'),
-      db.prepare('INSERT INTO users (id, name, owner, enabled, rights, salt, hash, created) VALUES (?, ?, 1, 1, \'\', ?, ?, ?)').bind(id, name, salt, hash, Date.now()),
+      db.prepare('DELETE FROM sessions WHERE user IN (SELECT id FROM users WHERE owner = 1) OR user = ?').bind(id),
+      db.prepare('UPDATE users SET owner = 0, enabled = 0, rights = \'\' WHERE owner = 1 AND id <> ?').bind(id),
+      db.prepare('INSERT INTO users (id, name, owner, enabled, rights, salt, hash, created) VALUES (?, ?, 1, 1, \'\', ?, ?, ?) ON CONFLICT (id) DO UPDATE SET owner = 1, enabled = 1, rights = \'\', salt = excluded.salt, hash = excluded.hash').bind(id, name, salt, hash, Date.now()),
       db.prepare('INSERT INTO settings (key, value) VALUES (\'token\', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').bind(data.token)
     ]);
     const row = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
@@ -205,6 +206,24 @@ async function route(request, env, url) {
       db.prepare('DELETE FROM sessions WHERE user = ? AND id <> ?').bind(me.id, session)
     ]);
     await note(db, me, 'password');
+    return {};
+  }
+
+  // The owner hands the dashboard to another user, and either stays as an ordinary user or leaves.
+  if (is('POST', 'transfer')) {
+    ownerOnly(me);
+    const data = await body(request), keys = [['change:' + me.id, 8]];
+    await limit(db, keys);
+    if (!same(await seal(me.salt, checkKey(data.current)), me.hash)) { await failed(db, keys); refuse(403, 'password'); }
+    const next = await db.prepare('SELECT * FROM users WHERE id = ? AND owner = 0 AND enabled = 1').bind(userId(checkName(data.name))).first();
+    if (!next) refuse(404, 'missing');
+    // One batch is one transaction, so there is never a moment with two owners or none.
+    await db.batch([
+      data.leave ? db.prepare('DELETE FROM users WHERE id = ?').bind(me.id) : db.prepare('UPDATE users SET owner = 0, rights = ? WHERE id = ?').bind(RIGHTS.join(','), me.id),
+      db.prepare('UPDATE users SET owner = 1, rights = \'\' WHERE id = ?').bind(next.id),
+      db.prepare('DELETE FROM sessions WHERE user = ?' + (data.leave ? ' OR user = ?' : ' OR (user = ? AND id <> ?)')).bind(...(data.leave ? [next.id, me.id] : [next.id, me.id, session]))
+    ]);
+    await note(db, me, data.leave ? 'transfer-leave' : 'transfer', next.name);
     return {};
   }
 

@@ -18,6 +18,32 @@ const FILES = {ads: 'announcements.json', apps: 'catalog.json'};
 const RIGHTS = {ads: 'الشريط', apps: 'المتجر', versions: 'النسخ'};
 const PAGES = ['ads', 'apps', 'versions', 'users', 'account'];
 
+/* ---------- languages: Arabic is written in the code, lang.js holds the other two ---------- */
+const LOCALES = {ar: 'ar-TN', fr: 'fr-FR', en: 'en-GB'};
+let language = 'ar';
+try { if (LOCALES[localStorage.getItem('language')]) language = localStorage.getItem('language'); } catch (_) { /* storage may be blocked */ }
+function t(text, ...values) {
+  const known = WORDS[text];
+  return (language === 'ar' || !known ? text : known[language === 'fr' ? 0 : 1]).replace(/\{(\d)\}/g, (_, i) => values[i]);
+}
+// The page's own Arabic, noted before anything is drawn into it.
+const pageTexts = [];
+{
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) if (/[\u0600-\u06ff]/.test(walker.currentNode.data)) pageTexts.push([walker.currentNode, 'data', walker.currentNode.data]);
+  for (const node of document.querySelectorAll('[aria-label]')) pageTexts.push([node, 'ariaLabel', node.getAttribute('aria-label')]);
+  pageTexts.push([document, 'title', document.title]);
+}
+function translatePage() {
+  document.documentElement.lang = language;
+  document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+  for (const [node, key, text] of pageTexts) {
+    const [, before, words, after] = text.match(/^(\s*)([^]*?)(\s*)$/);
+    node[key] = before + t(words.replace(/\s+/g, ' ')) + after;
+  }
+  for (const picker of document.querySelectorAll('.language')) picker.value = language;
+}
+
 const $ = id => document.getElementById(id);
 const encoder = new TextEncoder();
 let session = null, me = null, page = 'ads', busy = false, lastUse = Date.now(), lastLoad = 0;
@@ -63,8 +89,8 @@ async function server(method, path, data) {
   const answer = await response.json().catch(() => ({}));
   if (response.ok) return answer;
   const error = new ServerError(response.status, answer.error || '');
-  if (error.code === 'session' && session) setTimeout(() => lock('انتهت جلستك أو تغيّر حسابك. ادخل من جديد.'));
-  if (error.code === 'link' && me && me.owner) setTimeout(() => showGate('انتهى الربط مع GitHub. اربطه مرة واحدة، وتبقى كلمة السر والمستخدمون كما هم.', 'bad', 'setup'));
+  if (error.code === 'session' && session) setTimeout(() => lock(t('انتهت جلستك أو تغيّر حسابك. ادخل من جديد.')));
+  if (error.code === 'link' && me && me.owner) setTimeout(() => showGate(t('انتهى الربط مع GitHub. اربطه مرة واحدة، وتبقى كلمة السر والمستخدمون كما هم.'), 'bad', 'setup'));
   throw error;
 }
 const REASONS = {
@@ -74,7 +100,7 @@ const REASONS = {
   session: 'انتهت جلستك. ادخل من جديد.',
   right: 'لا تملك صلاحية هذا القسم.',
   link: 'انتهى الربط مع GitHub. على صاحب اللوحة أن يدخل ويجدده.',
-  token: 'هذا الرمز لا يصلح. أنشئه من حساب ' + OWNER + ' بصلاحية الكتابة على ' + REPO + '.',
+  token: 'هذا الرمز لا يصلح. أنشئه من حساب Dali-jobrane بصلاحية الكتابة على electro-sat-launcher.',
   changed: 'عُدّل من جهاز آخر منذ فتحته. اضغط «تراجع» لتحميل آخر نسخة ثم أعد التعديل.',
   taken: 'اسم المستخدم هذا موجود. اختر اسمًا آخر.',
   name: 'اسم المستخدم يجب أن يكون بين 3 و40 حرفًا.',
@@ -85,10 +111,10 @@ const REASONS = {
   missing: 'لم يعد هذا موجودًا. حدّث الصفحة.'
 };
 function explain(error) {
-  if (error.name === 'OperationError') return REASONS.password;
-  if (REASONS[error.code]) return REASONS[error.code];
-  if (error.status) return 'حدث خطأ في الخادم (' + error.status + '). حاول بعد قليل.';
-  return 'تعذر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.';
+  if (error.name === 'OperationError') return t(REASONS.password);
+  if (REASONS[error.code]) return t(REASONS[error.code]);
+  if (error.status) return t('حدث خطأ في الخادم ({0}). حاول بعد قليل.', error.status);
+  return t('تعذر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.');
 }
 
 /* ---------- data ---------- */
@@ -139,24 +165,24 @@ async function load(key) {
 }
 function linkProblem(value) {
   let url;
-  try { url = new URL(value.trim()); } catch (_) { return 'الرابط غير مكتمل. يجب أن يبدأ بـ https.'; }
-  if (url.protocol !== 'https:') return 'يجب أن يبدأ الرابط بـ https.';
+  try { url = new URL(value.trim()); } catch (_) { return t('الرابط غير مكتمل. يجب أن يبدأ بـ https.'); }
+  if (url.protocol !== 'https:') return t('يجب أن يبدأ الرابط بـ https.');
   // "https://name.apk" is a file name typed as a site: no such address exists.
-  if (/\.apk$/i.test(url.hostname) || !url.hostname.includes('.')) return 'هذا اسم ملف وليس عنوان موقع. انسخ الرابط كاملًا من المتصفح.';
+  if (/\.apk$/i.test(url.hostname) || !url.hostname.includes('.')) return t('هذا اسم ملف وليس عنوان موقع. انسخ الرابط كاملًا من المتصفح.');
   return '';
 }
 function problem(key) {
   if (key === 'ads') {
     const {items, active} = docs.ads.draft;
     for (const [i, item] of items.entries()) {
-      if (item.enabled && !item.message.trim()) return `اكتب نص الإعلان ${i + 1} أو عطّله.`;
+      if (item.enabled && !item.message.trim()) return t('اكتب نص الإعلان {0} أو عطّله.', i + 1);
     }
-    if (active && !items.some(item => item.enabled)) return 'فعّل إعلانًا واحدًا على الأقل، أو أوقف الشريط.';
+    if (active && !items.some(item => item.enabled)) return t('فعّل إعلانًا واحدًا على الأقل، أو أوقف الشريط.');
     return '';
   }
   for (const [i, a] of docs.apps.draft.entries()) {
-    if (!a.name.trim()) return `أدخل اسم التطبيق ${i + 1}.`;
-    if (docs.apps.draft.findIndex(b => b.name.trim() === a.name.trim()) !== i) return `الاسم «${a.name.trim()}» مكرر.`;
+    if (!a.name.trim()) return t('أدخل اسم التطبيق {0}.', i + 1);
+    if (docs.apps.draft.findIndex(b => b.name.trim() === a.name.trim()) !== i) return t('الاسم «{0}» مكرر.', a.name.trim());
     const link = linkProblem(a.apkUrl) || (a.iconUrl && linkProblem(a.iconUrl));
     if (link) return `«${a.name.trim()}»: ${link}`;
   }
@@ -165,7 +191,7 @@ function problem(key) {
 
 /* ---------- screens ---------- */
 function showGate(message = '', kind = '', form = 'login') {
-  if ($('history').open) $('history').close();
+  for (const id of ['history', 'transfer']) if ($(id).open) $(id).close();
   $('app').hidden = true; $('gate').hidden = false;
   for (const id of ['login', 'setup']) $(id).hidden = id !== form;
   $('relink').hidden = form === 'setup';
@@ -213,7 +239,7 @@ function refresh() {
   $('publish').hidden = $('discard').hidden = !waiting.length;
   $('publish').disabled = $('discard').disabled = busy;
   if (notice) say('status', ...notice);
-  else if (waiting.length) say('status', waiting.length > 1 ? 'تعديلات في الشريط والمتجر لم تُنشر.' : waiting[0] === 'ads' ? 'تعديلات في الشريط لم تُنشر.' : 'تعديلات في المتجر لم تُنشر.');
+  else if (waiting.length) say('status', waiting.length > 1 ? t('تعديلات في الشريط والمتجر لم تُنشر.') : waiting[0] === 'ads' ? t('تعديلات في الشريط لم تُنشر.') : t('تعديلات في المتجر لم تُنشر.'));
   else say('status', '');
 }
 let noticeTimer = 0;
@@ -233,9 +259,9 @@ function bind(input, target, key, after = () => {}) {
   return input;
 }
 function itemState(item) {
-  if (!item.enabled) return ['معطّل', ''];
-  if (!item.message.trim()) return ['بلا نص', 'error'];
-  return docs.ads.draft.active ? ['يظهر الآن', 'live'] : ['جاهز، والشريط متوقف', ''];
+  if (!item.enabled) return [t('معطّل'), ''];
+  if (!item.message.trim()) return [t('بلا نص'), 'error'];
+  return docs.ads.draft.active ? [t('يظهر الآن'), 'live'] : [t('جاهز، والشريط متوقف'), ''];
 }
 function move(list, from, to, redraw) { list.splice(to, 0, list.splice(from, 1)[0]); redraw(); edited(); }
 function choice(name, options, value, pick, className = '') {
@@ -253,16 +279,16 @@ function tools(list, i, redraw, what) {
     button.setAttribute('aria-label', title);
     return button;
   };
-  return [step('↑', 'تقديم ' + what, i - 1), step('↓', 'تأخير ' + what, i + 1),
-    el('button', {type: 'button', className: 'danger', textContent: 'حذف', onclick: () => { list.splice(i, 1); redraw(); edited(); }})];
+  return [step('↑', t('تقديم {0}', what), i - 1), step('↓', t('تأخير {0}', what), i + 1),
+    el('button', {type: 'button', className: 'danger', textContent: t('حذف'), onclick: () => { list.splice(i, 1); redraw(); edited(); }})];
 }
 function renderAds() {
   const draft = docs.ads.draft, list = $('ad-list');
   $('active').checked = draft.active;
-  $('active-note').textContent = draft.active ? 'يظهر أسفل الشاشة على كل الأجهزة' : 'متوقف، والشاشة بلا شريط';
+  $('active-note').textContent = draft.active ? t('يظهر أسفل الشاشة على كل الأجهزة') : t('متوقف، والشاشة بلا شريط');
   const pick = key => value => { draft[key] = value; edited(); };
-  $('size').replaceChildren($('size').firstElementChild, choice('size', Object.entries(SIZES).map(([k, v]) => [k, v[2]]), draft.size, pick('size')));
-  $('speed').replaceChildren($('speed').firstElementChild, choice('speed', Object.entries(SPEEDS).map(([k, v]) => [k, v[1]]), draft.speed, pick('speed')));
+  $('size').replaceChildren($('size').firstElementChild, choice('size', Object.entries(SIZES).map(([k, v]) => [k, t(v[2])]), draft.size, pick('size')));
+  $('speed').replaceChildren($('speed').firstElementChild, choice('speed', Object.entries(SPEEDS).map(([k, v]) => [k, t(v[1])]), draft.speed, pick('speed')));
   $('add-ad').disabled = draft.items.length >= MAX_ITEMS;
   list.replaceChildren(...draft.items.map((item, i) => {
     const card = el('article'), state = el('span'), count = el('small', {className: 'count'});
@@ -271,22 +297,22 @@ function renderAds() {
       state.textContent = text; state.className = 'state ' + kind;
       card.style.setProperty('--c', COLORS[item.color][1]);
       card.classList.toggle('off', !item.enabled);
-      count.textContent = `${item.message.length} من 500`;
+      count.textContent = t('{0} من 500', item.message.length);
     };
     const on = el('input', {type: 'checkbox', checked: item.enabled});
-    on.setAttribute('aria-label', `تشغيل الإعلان ${i + 1}`);
+    on.setAttribute('aria-label', t('تشغيل الإعلان {0}', i + 1));
     on.addEventListener('change', () => { item.enabled = on.checked; mark(); edited(); });
     card.append(
-      el('div', {className: 'row'}, on, state, ...tools(draft.items, i, renderAds, 'الإعلان')),
-      field('نص الإعلان', bind(el('textarea', {rows: 2, maxLength: 500, dir: 'auto', placeholder: 'اكتب العرض أو الخبر هنا'}), item, 'message', mark), count),
+      el('div', {className: 'row'}, on, state, ...tools(draft.items, i, renderAds, t('الإعلان'))),
+      field(t('نص الإعلان'), bind(el('textarea', {rows: 2, maxLength: 500, dir: 'auto', placeholder: t('اكتب العرض أو الخبر هنا')}), item, 'message', mark), count),
       el('div', {className: 'fields'},
-        field('الكلمة الملوّنة قبله', bind(el('input', {maxLength: 16, dir: 'auto', placeholder: 'OFFERS'}), item, 'label')),
-        el('fieldset', {}, el('legend', {textContent: 'لونها'}),
-          choice('color-' + i, Object.entries(COLORS).map(([k, v]) => [k, ...v]), item.color, value => { item.color = value; mark(); edited(); }, 'swatches'))));
+        field(t('الكلمة الملوّنة قبله'), bind(el('input', {maxLength: 16, dir: 'auto', placeholder: 'OFFERS'}), item, 'label')),
+        el('fieldset', {}, el('legend', {textContent: t('لونها')}),
+          choice('color-' + i, Object.entries(COLORS).map(([k, [label, code]]) => [k, t(label), code]), item.color, value => { item.color = value; mark(); edited(); }, 'swatches'))));
     mark();
     return card;
   }));
-  if (!draft.items.length) list.append(el('p', {className: 'empty', textContent: 'لا توجد إعلانات. أضف أول إعلان ليظهر الشريط.'}));
+  if (!draft.items.length) list.append(el('p', {className: 'empty', textContent: t('لا توجد إعلانات. أضف أول إعلان ليظهر الشريط.')}));
 }
 function appIcon(app) {
   const box = el('span', {className: 'icon', textContent: ([...app.name.trim()][0] || '?').toUpperCase()});
@@ -300,10 +326,10 @@ function renderApps() {
   const apps = docs.apps.draft, list = $('app-list');
   list.replaceChildren(...apps.map((app, i) => {
     const title = el('b', {dir: 'auto'}), warning = el('span', {className: 'warn'});
-    const open = el('a', {textContent: 'جرّب الرابط', target: '_blank', rel: 'noopener noreferrer'});
+    const open = el('a', {textContent: t('جرّب الرابط'), target: '_blank', rel: 'noopener noreferrer'});
     let icon = appIcon(app);
     const mark = () => {
-      title.textContent = app.name.trim() || 'تطبيق بلا اسم';
+      title.textContent = app.name.trim() || t('تطبيق بلا اسم');
       const issue = app.apkUrl.trim() ? linkProblem(app.apkUrl) : '';
       warning.textContent = issue; warning.hidden = !issue;
       open.hidden = !app.apkUrl.trim() || !!issue;
@@ -311,21 +337,21 @@ function renderApps() {
       const next = appIcon(app); icon.replaceWith(next); icon = next;
     };
     const text = (name, key, props = {}, ...extra) => el('label', {}, name, bind(el('input', props), app, key, mark), ...extra);
-    const upload = el('button', {type: 'button', className: 'outline', textContent: 'ارفع APK من هذا الجهاز', onclick: () => pickFile(app)});
+    const upload = el('button', {type: 'button', className: 'outline', textContent: t('ارفع APK من هذا الجهاز'), onclick: () => pickFile(app)});
     const card = el('article', {},
-      el('div', {className: 'row'}, el('span', {className: 'app-id state'}, icon, title), ...tools(apps, i, renderApps, 'التطبيق')),
-      text('الاسم', 'name', {maxLength: 80, dir: 'auto'}),
-      text('رابط التنزيل', 'apkUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}, warning),
+      el('div', {className: 'row'}, el('span', {className: 'app-id state'}, icon, title), ...tools(apps, i, renderApps, t('التطبيق'))),
+      text(t('الاسم'), 'name', {maxLength: 80, dir: 'auto'}),
+      text(t('رابط التنزيل'), 'apkUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}, warning),
       el('div', {className: 'link-tools row'}, upload, open),
-      el('details', {open: !!(app.version || app.description || app.iconUrl)}, el('summary', {textContent: 'الإصدار والوصف والأيقونة'}),
+      el('details', {open: !!(app.version || app.description || app.iconUrl)}, el('summary', {textContent: t('الإصدار والوصف والأيقونة')}),
         el('div', {className: 'fields'},
-          text('الإصدار', 'version', {maxLength: 32, dir: 'ltr', placeholder: '1.0.0'}, el('small', {textContent: 'زده عند رفع نسخة أحدث ليظهر زر التحديث على الأجهزة.'})),
-          text('وصف قصير', 'description', {maxLength: 160, dir: 'auto'}),
-          text('رابط الأيقونة', 'iconUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}, el('small', {textContent: 'اختياري. بدونه يظهر أول حرف من الاسم.'})))));
+          text(t('الإصدار'), 'version', {maxLength: 32, dir: 'ltr', placeholder: '1.0.0'}, el('small', {textContent: t('زده عند رفع نسخة أحدث ليظهر زر التحديث على الأجهزة.')})),
+          text(t('وصف قصير'), 'description', {maxLength: 160, dir: 'auto'}),
+          text(t('رابط الأيقونة'), 'iconUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}, el('small', {textContent: t('اختياري. بدونه يظهر أول حرف من الاسم.')})))));
     mark();
     return card;
   }));
-  if (!apps.length) list.append(el('p', {className: 'empty', textContent: 'المتجر فارغ. أضف أول تطبيق باسمه ورابطه.'}));
+  if (!apps.length) list.append(el('p', {className: 'empty', textContent: t('المتجر فارغ. أضف أول تطبيق باسمه ورابطه.')}));
 }
 
 /* ---------- uploading an APK ---------- */
@@ -334,8 +360,8 @@ function pickFile(app) { uploadFor = app; $('file').value = ''; $('file').click(
 $('file').addEventListener('change', async () => {
   const file = $('file').files[0], app = uploadFor;
   if (!file || !app || busy) return;
-  if (file.size > MAX_UPLOAD) { announce('الملف أكبر من 30 ميغابايت. ضع رابطًا له بدلًا من رفعه.', 'bad'); return; }
-  busy = true; announce('جارٍ رفع الملف… لا تغلق الصفحة.');
+  if (file.size > MAX_UPLOAD) { announce(t('الملف أكبر من 30 ميغابايت. ضع رابطًا له بدلًا من رفعه.'), 'bad'); return; }
+  busy = true; announce(t('جارٍ رفع الملف… لا تغلق الصفحة.'));
   let result;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -345,8 +371,8 @@ $('file').addEventListener('change', async () => {
     const name = `${base}-${Date.now().toString(36)}.apk`;
     app.apkUrl = (await server('POST', '/upload/' + name, await fileBase64(file))).url;
     if (!app.name.trim()) app.name = base;
-    result = ['رُفع الملف ووُضع رابطه. اضغط «نشر» ليظهر في المتجر.', ''];
-  } catch (error) { result = [error.message === 'apk' ? 'هذا الملف ليس تطبيق أندرويد (APK).' : explain(error), 'bad']; }
+    result = [t('رُفع الملف ووُضع رابطه. اضغط «نشر» ليظهر في المتجر.'), ''];
+  } catch (error) { result = [error.message === 'apk' ? t('هذا الملف ليس تطبيق أندرويد (APK).') : explain(error), 'bad']; }
   busy = false; if (docs.apps) renderApps(); restartPreview(); announce(...result);
 });
 const fileBase64 = file => new Promise((resolve, reject) => {
@@ -357,9 +383,9 @@ const fileBase64 = file => new Promise((resolve, reject) => {
 });
 
 /* ---------- launcher versions ---------- */
-const when = value => new Date(value).toLocaleString('ar-TN', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'});
+const when = value => new Date(value).toLocaleString(LOCALES[language], {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'});
 async function loadVersions() {
-  say('version-status', 'جارٍ التحميل…');
+  say('version-status', t('جارٍ التحميل…'));
   try {
     renderVersions(await server('GET', '/releases'));
     say('version-status', '');
@@ -368,50 +394,50 @@ async function loadVersions() {
 function renderVersions(list) {
   $('version-list').replaceChildren(...list.map(release => {
     const buttons = el('div', {className: 'row'});
-    if (!release.official && release.url) buttons.append(el('button', {type: 'button', className: 'outline', textContent: 'اجعلها النسخة الرسمية', onclick: event => makeOfficial(release, event.target)}));
-    if (release.url.startsWith('https://github.com/')) buttons.append(el('a', {href: release.url, textContent: 'تنزيل', rel: 'noopener noreferrer'}));
+    if (!release.official && release.url) buttons.append(el('button', {type: 'button', className: 'outline', textContent: t('اجعلها النسخة الرسمية'), onclick: event => makeOfficial(release, event.target)}));
+    if (release.url.startsWith('https://github.com/')) buttons.append(el('a', {href: release.url, textContent: t('تنزيل'), rel: 'noopener noreferrer'}));
     const card = el('article', {},
       el('div', {className: 'row'}, el('span', {className: 'version-name', dir: 'ltr', textContent: release.name}),
-        el('span', {className: 'state ' + (release.official ? 'live' : ''), textContent: release.official ? 'الرسمية عند الزبائن' : release.test ? 'تجريبية' : 'سابقة'})),
-      el('div', {className: 'facts'}, el('span', {textContent: when(release.date)}), el('span', {textContent: `مرات التنزيل: ${release.downloads}`})), buttons);
+        el('span', {className: 'state ' + (release.official ? 'live' : ''), textContent: release.official ? t('الرسمية عند الزبائن') : release.test ? t('تجريبية') : t('سابقة')})),
+      el('div', {className: 'facts'}, el('span', {textContent: when(release.date)}), el('span', {textContent: t('مرات التنزيل: {0}', release.downloads)})), buttons);
     if (release.official) card.style.setProperty('--c', 'var(--good)');
     return card;
   }));
-  if (!list.length) $('version-list').append(el('p', {className: 'empty', textContent: 'لا توجد نسخ منشورة بعد.'}));
+  if (!list.length) $('version-list').append(el('p', {className: 'empty', textContent: t('لا توجد نسخ منشورة بعد.')}));
 }
 async function makeOfficial(release, button) {
   const name = release.name;
-  if (!confirm(`ستصبح ${name} النسخة الرسمية، وستعرض أجهزة الزبائن الأقدم منها التحديث إليها. هل جرّبتها على تلفاز وتريد المتابعة؟`)) return;
-  button.disabled = true; busy = true; say('version-status', 'جارٍ النشر…');
+  if (!confirm(t('ستصبح {0} النسخة الرسمية، وستعرض أجهزة الزبائن الأقدم منها التحديث إليها. هل جرّبتها على تلفاز وتريد المتابعة؟', name))) return;
+  button.disabled = true; busy = true; say('version-status', t('جارٍ النشر…'));
   let failure = '';
   try { await server('POST', `/releases/${release.id}/official`); }
   catch (error) { failure = explain(error); }
   busy = false; button.disabled = false;
   if (failure) { say('version-status', failure, 'bad'); return; }
   await loadVersions();
-  say('version-status', `${name} هي النسخة الرسمية الآن.`, 'good');
+  say('version-status', t('{0} هي النسخة الرسمية الآن.', name), 'good');
 }
 
 /* ---------- earlier publications ---------- */
 async function openHistory(key) {
-  $('history-title').textContent = key === 'ads' ? 'سجل الشريط' : 'سجل المتجر';
+  $('history-title').textContent = key === 'ads' ? t('سجل الشريط') : t('سجل المتجر');
   $('history-list').replaceChildren();
-  say('history-status', 'جارٍ التحميل…');
+  say('history-status', t('جارٍ التحميل…'));
   $('history').showModal();
   try {
     const list = await server('GET', '/history/' + key);
     $('history-list').replaceChildren(...list.map((entry, i) => el('button', {type: 'button', onclick: () => restore(key, entry)},
-      el('div', {}, when(entry.date), el('small', {textContent: entry.user})), el('span', {textContent: i ? 'استرجاع' : 'المنشور الآن'}))));
-    say('history-status', list.length ? '' : 'لم يُنشر شيء بعد.');
+      el('div', {}, when(entry.date), el('small', {textContent: entry.user})), el('span', {textContent: i ? t('استرجاع') : t('المنشور الآن')}))));
+    say('history-status', list.length ? '' : t('لم يُنشر شيء بعد.'));
   } catch (error) { say('history-status', explain(error), 'bad'); }
 }
 async function restore(key, entry) {
-  say('history-status', 'جارٍ التحميل…');
+  say('history-status', t('جارٍ التحميل…'));
   try {
     docs[key].draft = codecs[key].read((await server('GET', `/file/${key}?ref=${encodeURIComponent(entry.ref)}`)).data);
     $('history').close();
     render();
-    announce(dirty(key) ? `وُضعت نسخة ${when(entry.date)}. اضغط «نشر» لاعتمادها.` : '');
+    announce(dirty(key) ? t('وُضعت نسخة {0}. اضغط «نشر» لاعتمادها.', when(entry.date)) : '');
   } catch (error) { say('history-status', explain(error), 'bad'); }
 }
 document.querySelectorAll('[data-history]').forEach(button => button.addEventListener('click', () => openHistory(button.dataset.history)));
@@ -428,7 +454,7 @@ function restartPreview() {
   const live = draft.active ? draft.items.filter(item => itemState(item)[1] === 'live') : [];
   $('bar').hidden = !live.length;
   $('tv').style.setProperty('--lift', live.length ? SIZES[draft.size][0] + 'px' : '0px');
-  $('tv-note').textContent = live.length ? 'معاينة لشاشة التلفاز. الشريط مكبّر قليلًا هنا لتقرأه.' : draft.active ? 'لا يوجد إعلان مفعّل، فالشريط مخفي.' : 'الشريط متوقف، وهكذا تبدو الشاشة.';
+  $('tv-note').textContent = live.length ? t('معاينة لشاشة التلفاز. الشريط مكبّر قليلًا هنا لتقرأه.') : draft.active ? t('لا يوجد إعلان مفعّل، فالشريط مخفي.') : t('الشريط متوقف، وهكذا تبدو الشاشة.');
   if (!live.length) return;
   const [height, size] = SIZES[draft.size];
   const rtlText = text => { const strong = text.match(/\p{L}/u); return !!strong && /[\u0590-\u08ff\ufb1d-\ufefc]/.test(strong[0]); };
@@ -457,8 +483,8 @@ function restartPreview() {
 
 function previewStore() {
   const apps = docs.apps.draft.filter(app => app.name.trim());
-  $('tv-apps').replaceChildren(...apps.slice(0, 8).map(app => el('div', {}, appIcon(app), el('b', {dir: 'auto', textContent: app.name.trim()}), el('em', {textContent: 'تثبيت'}))));
-  $('tv-note').textContent = apps.length ? 'هكذا يظهر المتجر على التلفاز.' : 'المتجر فارغ على التلفاز.';
+  $('tv-apps').replaceChildren(...apps.slice(0, 8).map(app => el('div', {}, appIcon(app), el('b', {dir: 'auto', textContent: app.name.trim()}), el('em', {textContent: t('تثبيت')}))));
+  $('tv-note').textContent = apps.length ? t('هكذا يظهر المتجر على التلفاز.') : t('المتجر فارغ على التلفاز.');
 }
 function tickClock() { document.querySelector('.tv-clock').textContent = new Date().toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); }
 
@@ -466,7 +492,7 @@ function tickClock() { document.querySelector('.tv-clock').textContent = new Dat
 async function working(form, task) {
   const controls = form.querySelectorAll('button,input');
   controls.forEach(c => { c.disabled = true; });
-  say('gate-status', 'جارٍ التحقق…');
+  say('gate-status', t('جارٍ التحقق…'));
   try { await task(); say('gate-status', ''); form.reset(); }
   catch (error) { say('gate-status', explain(error), 'bad'); }
   finally { controls.forEach(c => { c.disabled = false; }); }
@@ -486,7 +512,7 @@ $('login').addEventListener('submit', event => {
 $('setup').addEventListener('submit', event => {
   event.preventDefault();
   const secret = $('token').value.trim(), name = $('setup-user').value, password = $('setup-pass').value;
-  const issue = !secret.startsWith('github_pat_') ? 'استخدم رمزًا من نوع Fine-grained يبدأ بـ github_pat_ لأنه محصور بمستودع واحد.' : renewal ? '' : weak(name, password);
+  const issue = !secret.startsWith('github_pat_') ? t('استخدم رمزًا من نوع Fine-grained يبدأ بـ github_pat_ لأنه محصور بمستودع واحد.') : renewal ? '' : weak(name, password);
   if (issue) { say('gate-status', issue, 'bad'); return; }
   working($('setup'), async () => {
     const identity = renewal || {name, key: await passwordKey(name, password)};
@@ -496,7 +522,7 @@ $('setup').addEventListener('submit', event => {
     await enter(answer);
   });
 });
-$('relink').addEventListener('click', () => { renewal = null; showGate('إن كنت مستخدمًا أضافك صاحب اللوحة، فاطلب منه كلمة سر جديدة. الخطوات التالية لصاحب اللوحة وحده.', '', 'setup'); });
+$('relink').addEventListener('click', () => { renewal = null; showGate(t('إن كنت مستخدمًا أضافك صاحب اللوحة، فاطلب منه كلمة سر جديدة. الخطوات التالية لصاحب اللوحة وحده.'), '', 'setup'); });
 function strongPassword() {
   const letters = 'abcdefghjkmnpqrstuvwxyz23456789', pick = () => {   // no look-alikes such as l and 1
     for (;;) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n < 248) return letters[n % 31]; }
@@ -504,23 +530,23 @@ function strongPassword() {
   return Array.from({length: 4}, () => Array.from({length: 4}, pick).join('')).join('-');
 }
 function weak(name, password) {
-  return name.trim().length < 3 ? REASONS.name
-    : [...password].length < MIN_PASSWORD ? `كلمة السر قصيرة: ${[...password].length} من ${MIN_PASSWORD} حرفًا.`
-    : new Set(password).size < 6 || /^\d+$/.test(password) || password.toLowerCase().includes(userId(name)) ? 'كلمة السر سهلة التخمين. نوّع الأحرف ولا تضع فيها اسم المستخدم.' : '';
+  return name.trim().length < 3 ? t(REASONS.name)
+    : [...password].length < MIN_PASSWORD ? t('كلمة السر قصيرة: {0} من {1} حرفًا.', [...password].length, MIN_PASSWORD)
+    : new Set(password).size < 6 || /^\d+$/.test(password) || password.toLowerCase().includes(userId(name)) ? t('كلمة السر سهلة التخمين. نوّع الأحرف ولا تضع فيها اسم المستخدم.') : '';
 }
 $('account-form').addEventListener('submit', async event => {
   event.preventDefault();
-  const password = $('new-pass').value, issue = password !== $('new-again').value ? 'كلمتا السر غير متطابقتين.' : weak(me.name, password);
+  const password = $('new-pass').value, issue = password !== $('new-again').value ? t('كلمتا السر غير متطابقتين.') : weak(me.name, password);
   if (issue) { say('account-status', issue, 'bad'); return; }
   const button = $('account-form').querySelector('[type=submit]');
-  button.disabled = true; busy = true; say('account-status', 'جارٍ الحفظ…');
+  button.disabled = true; busy = true; say('account-status', t('جارٍ الحفظ…'));
   try {
     const key = await passwordKey(me.name, password);
     await server('POST', '/password', {current: await passwordKey(me.name, $('old-pass').value), key});
     if (renewal) renewal.key = key;
     $('account-form').reset();
-    say('account-status', 'تغيّرت كلمة السر، وخرجت أجهزتك الأخرى.', 'good');
-  } catch (error) { say('account-status', error.code === 'password' ? 'كلمة السر الحالية غير صحيحة.' : explain(error), 'bad'); }
+    say('account-status', t('تغيّرت كلمة السر، وخرجت أجهزتك الأخرى.'), 'good');
+  } catch (error) { say('account-status', error.code === 'password' ? t('كلمة السر الحالية غير صحيحة.') : explain(error), 'bad'); }
   busy = false; button.disabled = false;
 });
 
@@ -529,96 +555,144 @@ function rightBoxes(rights, onchange) {
   return el('div', {className: 'rights'}, ...Object.entries(RIGHTS).map(([value, label]) => {
     const box = el('input', {type: 'checkbox', value, checked: rights.includes(value)});
     if (onchange) box.addEventListener('change', onchange);
-    return el('label', {}, box, el('span', {textContent: label}));
+    return el('label', {}, box, el('span', {textContent: t(label)}));
   }));
 }
 const chosen = node => [...node.querySelectorAll('.rights input:checked')].map(box => box.value);
 const ACTIONS = {
-  ads: () => 'نشر تعديلات الشريط', apps: () => 'نشر تعديلات المتجر', upload: d => `رفع الملف ${d}`, official: d => `جعل ${d} النسخة الرسمية`,
-  'user-add': d => `أضاف المستخدم ${d}`, 'user-edit': d => `عدّل صلاحيات ${d}`, 'user-password': d => `غيّر كلمة سر ${d}`, 'user-delete': d => `حذف المستخدم ${d}`,
-  password: () => 'غيّر كلمة سره', link: () => 'ربط اللوحة بـ GitHub'
+  ads: () => t('نشر تعديلات الشريط'), apps: () => t('نشر تعديلات المتجر'), upload: d => t('رفع الملف {0}', d), official: d => t('جعل {0} النسخة الرسمية', d),
+  'user-add': d => t('أضاف المستخدم {0}', d), 'user-edit': d => t('عدّل صلاحيات {0}', d), 'user-password': d => t('غيّر كلمة سر {0}', d), 'user-delete': d => t('حذف المستخدم {0}', d),
+  transfer: d => t('نقل ملكية اللوحة إلى {0}', d), 'transfer-leave': d => t('سلّم اللوحة إلى {0} وغادرها', d),
+  password: () => t('غيّر كلمة سره'), link: () => t('ربط اللوحة بـ GitHub')
 };
 async function userAction(task, done) {
   if (busy) return;
-  busy = true; say('user-status', 'جارٍ الحفظ…');
+  busy = true; say('user-status', t('جارٍ الحفظ…'));
   let result = [done, 'good'];
   try { await task(); } catch (error) { result = [explain(error), 'bad']; }
   busy = false;
   if (session) { await loadUsers(); say('user-status', ...result); }
 }
+/* ---------- handing the dashboard to someone else ---------- */
+function openTransfer() {
+  const others = people.filter(user => !user.owner && user.enabled);
+  $('transfer-form').reset();
+  $('transfer-to').replaceChildren(...others.map(user => el('option', {value: user.name, textContent: user.name})));
+  for (const id of ['transfer-form', 'transfer-text']) $(id).hidden = !others.length;
+  say('transfer-status', others.length ? '' : t('أضف المالك الجديد مستخدمًا أولًا، ثم انقل إليه اللوحة.'));
+  $('transfer').showModal();
+}
+$('transfer-close').addEventListener('click', () => $('transfer').close());
+$('transfer-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (busy) return;
+  const name = $('transfer-to').value, leave = $('transfer-form').elements.after.value === 'leave';
+  if (!confirm(leave ? t('سيصبح {0} صاحب اللوحة، ويُحذف حسابك منها الآن. هل أنت متأكد؟', name) : t('سيصبح {0} صاحب اللوحة، ويستطيع بعدها تغيير صلاحياتك أو حذفك. هل أنت متأكد؟', name))) return;
+  const button = $('transfer-form').querySelector('[type=submit]');
+  busy = button.disabled = true; say('transfer-status', t('جارٍ الحفظ…'));
+  try {
+    await server('POST', '/transfer', {name, leave, current: await passwordKey(me.name, $('transfer-pass').value)});
+    renewal = null; busy = false;
+    $('transfer').close();
+    if (leave) { session = null; lock(t('سلّمت اللوحة إلى {0}، وحُذف حسابك منها.', name)); }
+    else {
+      page = 'account';
+      await enter({session, user: (await server('GET', '/me')).user});
+      say('account-status', t('{0} هو صاحب اللوحة الآن، وأنت مستخدم عادي.', name), 'good');
+    }
+  } catch (error) { say('transfer-status', error.code === 'password' ? t('كلمة السر الحالية غير صحيحة.') : explain(error), 'bad'); }
+  busy = button.disabled = false;
+});
+let people = [];
 async function loadUsers() {
-  if (!$('user-list').childElementCount) say('user-status', 'جارٍ التحميل…');
+  if (!$('user-list').childElementCount) say('user-status', t('جارٍ التحميل…'));
   try {
     const {users, log, expires} = await server('GET', '/users');
+    people = users;
     $('user-list').replaceChildren(...users.map(userCard));
     $('log').replaceChildren(...log.map(entry => el('li', {}, el('span', {}, el('b', {}, el('bdi', {textContent: entry.user})), ' ', (ACTIONS[entry.action] || (() => entry.action))('\u2068' + entry.detail + '\u2069')), el('small', {textContent: when(entry.time)}))));
     const days = expires ? Math.ceil((new Date(expires.replace(' UTC', 'Z').replace(' ', 'T')) - Date.now()) / 86400000) : NaN;
     $('expiry').hidden = !(days <= 30);
-    $('expiry').firstElementChild.textContent = days > 0 ? `الربط مع GitHub ينتهي بعد ${days} يومًا.` : '';
+    $('expiry').firstElementChild.textContent = days > 0 ? t('الربط مع GitHub ينتهي بعد {0} يومًا.', days) : '';
     say('user-status', '');
   } catch (error) { say('user-status', explain(error), 'bad'); }
 }
 function userCard(user) {
-  const seen = el('small', {textContent: user.seen ? 'آخر دخول: ' + when(user.seen) : 'لم يدخل بعد'});
+  const seen = el('small', {textContent: user.seen ? t('آخر دخول: {0}', when(user.seen)) : t('لم يدخل بعد')});
   const head = el('span', {className: 'person state'}, el('b', {dir: 'auto', textContent: user.name}), seen);
   if (user.owner) {
-    const card = el('article', {}, el('div', {className: 'row'}, head, el('span', {className: 'state live', textContent: 'صاحب اللوحة'})));
+    const card = el('article', {}, el('div', {className: 'row'}, head, el('span', {className: 'state live', textContent: t('صاحب اللوحة')})));
     card.style.setProperty('--c', 'var(--signal)');
+    card.append(el('div', {className: 'row'}, el('button', {type: 'button', className: 'outline', textContent: t('نقل ملكية اللوحة'), onclick: openTransfer})));
     return card;
   }
   const on = el('input', {type: 'checkbox', checked: user.enabled}), path = '/users/' + encodeURIComponent(user.name);
-  on.setAttribute('aria-label', 'تفعيل ' + user.name);
+  on.setAttribute('aria-label', t('تفعيل {0}', user.name));
   const card = el('article', {className: user.enabled ? '' : 'off'});
   const save = done => userAction(() => server('PUT', path, {rights: chosen(card), enabled: on.checked}), done);
-  on.addEventListener('change', () => save(on.checked ? `فُعّل حساب ${user.name}.` : `أُوقف حساب ${user.name} وخرج من كل أجهزته.`));
+  on.addEventListener('change', () => save(on.checked ? t('فُعّل حساب {0}.', user.name) : t('أُوقف حساب {0} وخرج من كل أجهزته.', user.name)));
   card.append(
     el('div', {className: 'row'}, on, head),
-    el('fieldset', {}, el('legend', {textContent: 'يستطيع تعديل'}), rightBoxes(user.rights, () => save(`تغيّرت صلاحيات ${user.name}.`))),
+    el('fieldset', {}, el('legend', {textContent: t('يستطيع تعديل')}), rightBoxes(user.rights, () => save(t('تغيّرت صلاحيات {0}.', user.name)))),
     el('div', {className: 'row'},
-      el('button', {type: 'button', textContent: 'كلمة سر جديدة', onclick: () => {
-        if (!confirm(`ستتوقف كلمة سر ${user.name} الحالية وتظهر لك كلمة جديدة لترسلها له. هل تتابع؟`)) return;
+      el('button', {type: 'button', textContent: t('كلمة سر جديدة'), onclick: () => {
+        if (!confirm(t('ستتوقف كلمة سر {0} الحالية وتظهر لك كلمة جديدة لترسلها له. هل تتابع؟', user.name))) return;
         const password = strongPassword();
         userAction(async () => {
           await server('PUT', path, {rights: chosen(card), enabled: on.checked, key: await passwordKey(user.name, password)});
           showLogin(user.name, password);
-        }, `تغيّرت كلمة سر ${user.name}.`);
+        }, t('تغيّرت كلمة سر {0}.', user.name));
       }}),
-      el('button', {type: 'button', className: 'danger', textContent: 'حذف', onclick: () => {
-        if (confirm(`سيُحذف ${user.name} ولن يستطيع الدخول. هل تتابع؟`)) userAction(() => server('DELETE', path), `حُذف ${user.name}.`);
+      el('button', {type: 'button', className: 'danger', textContent: t('حذف'), onclick: () => {
+        if (confirm(t('سيُحذف {0} ولن يستطيع الدخول. هل تتابع؟', user.name))) userAction(() => server('DELETE', path), t('حُذف {0}.', user.name));
       }})));
   return card;
 }
 // Shown once: the server keeps no readable copy of a password.
 function showLogin(name, password) {
-  $('login-text').textContent = `لوحة Electro-Sat\n${location.origin + location.pathname}\nاسم المستخدم: ${name}\nكلمة السر: ${password}`;
+  $('login-text').textContent = t('لوحة Electro-Sat\n{0}\nاسم المستخدم: {1}\nكلمة السر: {2}', location.origin + location.pathname, name, password);
   $('new-login').hidden = false;
-  $('copy-login').textContent = 'نسخ';
+  $('copy-login').textContent = t('نسخ');
   $('new-login').scrollIntoView({block: 'nearest'});
 }
 $('copy-login').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($('login-text').textContent); $('copy-login').textContent = 'نُسخ'; }
+  try { await navigator.clipboard.writeText($('login-text').textContent); $('copy-login').textContent = t('نُسخ'); }
   catch (_) { getSelection().selectAllChildren($('login-text')); }
 });
 $('hide-login').addEventListener('click', () => { $('new-login').hidden = true; $('login-text').textContent = ''; });
-$('add-rights').append(rightBoxes(['ads']));
+const drawNewRights = rights => { $('add-rights').querySelector('.rights')?.remove(); $('add-rights').append(rightBoxes(rights)); };
+drawNewRights(['ads']);
+translatePage();
+for (const picker of document.querySelectorAll('.language')) picker.addEventListener('change', () => {
+  language = picker.value;
+  try { localStorage.setItem('language', language); } catch (_) { /* it lasts until the page closes */ }
+  translatePage();
+  drawNewRights(chosen($('add-user')));
+  showPassword($('password').type === 'text');
+  $('copy-login').textContent = t('نسخ');
+  for (const id of ['gate-status', 'user-status', 'account-status', 'version-status']) say(id, '');
+  if (!session) return;
+  announce('');
+  render(); openPage(page);
+});
 $('suggest').addEventListener('click', () => { $('add-pass').value = strongPassword(); });
 $('add-user').addEventListener('submit', event => {
   event.preventDefault();
-  const name = $('add-name').value.trim(), password = $('add-pass').value, rights = chosen($('add-user')), issue = weak(name, password) || (rights.length ? '' : 'اختر قسمًا واحدًا على الأقل.');
+  const name = $('add-name').value.trim(), password = $('add-pass').value, rights = chosen($('add-user')), issue = weak(name, password) || (rights.length ? '' : t('اختر قسمًا واحدًا على الأقل.'));
   if (issue) { say('user-status', issue, 'bad'); return; }
   userAction(async () => {
     await server('POST', '/users', {name, rights, key: await passwordKey(name, password)});
     showLogin(name, password);
     $('add-name').value = $('add-pass').value = '';
-  }, `أُضيف ${name}. أرسل له بيانات الدخول.`);
+  }, t('أُضيف {0}. أرسل له بيانات الدخول.', name));
 });
-$('renew').addEventListener('click', () => showGate('أنشئ رمزًا جديدًا والصقه هنا. لا يتغيّر شيء آخر.', '', 'setup'));
-$('reveal').addEventListener('click', () => {
-  const show = $('password').type === 'password';
+$('renew').addEventListener('click', () => showGate(t('أنشئ رمزًا جديدًا والصقه هنا. لا يتغيّر شيء آخر.'), '', 'setup'));
+function showPassword(show) {
   $('password').type = show ? 'text' : 'password';
-  $('reveal').textContent = show ? 'إخفاء كلمة السر' : 'إظهار كلمة السر';
+  $('reveal').textContent = show ? t('إخفاء كلمة السر') : t('إظهار كلمة السر');
   $('reveal').setAttribute('aria-pressed', show);
-});
+}
+$('reveal').addEventListener('click', () => showPassword($('password').type === 'password'));
 $('lock').addEventListener('click', () => lock());
 $('publish').addEventListener('click', async () => {
   const keys = changed();
@@ -627,8 +701,8 @@ $('publish').addEventListener('click', async () => {
     const issue = problem(key);
     if (issue) { if (page !== key) openPage(key); announce(issue, 'bad'); return; }
   }
-  busy = true; announce('جارٍ النشر…');
-  let result = ['نُشر. يصل إلى الأجهزة خلال ثوانٍ.', 'good'];
+  busy = true; announce(t('جارٍ النشر…'));
+  let result = [t('نُشر. يصل إلى الأجهزة خلال ثوانٍ.'), 'good'];
   try {
     for (const key of keys) {
       const doc = docs[key], body = pretty(codecs[key].write(doc.draft));
@@ -638,13 +712,13 @@ $('publish').addEventListener('click', async () => {
   busy = false; announce(...result);
 });
 async function reloadAll() {
-  busy = true; announce('جارٍ التحميل…');
+  busy = true; announce(t('جارٍ التحميل…'));
   let failure = '';
   try { for (const key of Object.keys(FILES)) if (allowed(key)) await load(key); lastLoad = Date.now(); render(); } catch (error) { failure = explain(error); }
   busy = false; announce(failure, 'bad');
 }
 $('discard').addEventListener('click', () => {
-  if (confirm('ستُحذف تعديلاتك غير المنشورة وتُحمّل آخر نسخة منشورة. هل تتابع؟')) reloadAll();
+  if (confirm(t('ستُحذف تعديلاتك غير المنشورة وتُحمّل آخر نسخة منشورة. هل تتابع؟'))) reloadAll();
 });
 // Coming back to an open page shows what another device published meanwhile.
 document.addEventListener('visibilitychange', () => {
@@ -665,7 +739,7 @@ for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, (
 tickClock();
 setInterval(() => {
   tickClock();
-  if (session && !$('app').hidden && !busy && Date.now() - lastUse > LOCK_AFTER) lock('قُفلت اللوحة لعدم الاستخدام. تعديلاتك ما زالت هنا.');
+  if (session && !$('app').hidden && !busy && Date.now() - lastUse > LOCK_AFTER) lock(t('قُفلت اللوحة لعدم الاستخدام. تعديلاتك ما زالت هنا.'));
 }, 10000);
 window.addEventListener('beforeunload', event => { if (busy || changed().length) event.preventDefault(); });
 

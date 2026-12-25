@@ -10,6 +10,7 @@
   <title>Electro-Sat | لوحة التحكم</title>
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="style.css">
+  <script src="lang.js" defer></script>
   <script src="dashboard.js" defer></script>
 </head>
 <body>
@@ -41,6 +42,7 @@
     </form>
     <p id="gate-status" class="status" role="status"></p>
     <button class="link" type="button" id="relink" hidden>نسيت كلمة السر؟</button>
+    <select class="language" aria-label="اللغة"><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
   </main>
 
   <div id="app" hidden>
@@ -53,6 +55,7 @@
         <button type="button" data-page="users"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20a7 7 0 0 1 14 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5A7 7 0 0 1 22 20"/></svg>المستخدمون</button>
         <button type="button" data-page="account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/></svg>الحساب</button>
       </nav>
+      <select class="language" aria-label="اللغة"><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
       <button type="button" class="quiet" id="lock">خروج</button>
     </header>
 
@@ -104,7 +107,7 @@
         <p id="user-status" class="status" role="status"></p>
         <section id="new-login" class="new-login" hidden>
           <b>بيانات الدخول</b>
-          <pre id="login-text" dir="rtl"></pre>
+          <pre id="login-text"></pre>
           <small>تظهر مرة واحدة فقط. انسخها وأرسلها لصاحبها الآن.</small>
           <div class="row"><button type="button" class="primary" id="copy-login">نسخ</button><button type="button" id="hide-login">إخفاء</button></div>
         </section>
@@ -145,6 +148,21 @@
     <p class="note">اختر نشرًا سابقًا لتضعه أمامك. لا يصل إلى الأجهزة حتى تضغط «نشر».</p>
     <p id="history-status" class="status" role="status"></p>
     <div id="history-list"></div>
+  </dialog>
+
+  <dialog id="transfer" aria-labelledby="transfer-title">
+    <div class="head"><h2 id="transfer-title">نقل ملكية اللوحة</h2><button type="button" class="quiet" id="transfer-close">إغلاق</button></div>
+    <p id="transfer-text" class="note">المالك الجديد وحده يدير المستخدمين بعد ذلك. لا تستطيع التراجع بنفسك: هو من يعيدها إليك.</p>
+    <form id="transfer-form">
+      <label>المالك الجديد<select id="transfer-to" required></select></label>
+      <fieldset><legend>وأنت بعد النقل</legend>
+        <label class="option"><input type="radio" name="after" value="stay" checked><span>أبقى مستخدمًا بصلاحيات الشريط والمتجر والنسخ</span></label>
+        <label class="option"><input type="radio" name="after" value="leave"><span>أغادر اللوحة ويُحذف حسابي</span></label>
+      </fieldset>
+      <label>كلمة سرك للتأكيد<input id="transfer-pass" type="password" dir="ltr" autocomplete="current-password" required></label>
+      <button type="submit" class="primary">نقل الملكية</button>
+    </form>
+    <p id="transfer-status" class="status" role="status"></p>
   </dialog>
 </body>
 </html>

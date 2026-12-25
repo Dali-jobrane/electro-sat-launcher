@@ -24,6 +24,8 @@ Publish each APK as a GitHub Release named `v` plus its version, with the asset 
 - The page never talks to GitHub. The Worker holds the owner's fine-grained GitHub token (this repository only, **Contents: read and write**) and makes every change itself.
 - People sign in with a user name and password. The browser sends a PBKDF2 hash of the password and the Worker stores a salted hash of that. Six wrong tries stop that address for 15 minutes.
 - The owner adds users in **المستخدمون** and chooses what each may change: the bar (`ads`), the store (`apps`) or the versions (`versions`). The Worker checks this on every request, so changing, disabling or deleting a user takes effect at once. Only the owner can manage users.
+- The owner can hand the dashboard to another user (**نقل ملكية اللوحة**) and stay as an ordinary user or leave. There is always exactly one owner.
+- The page is in Arabic, French and English. Arabic is written in `docs/dashboard.js` and `docs/index.html`; `docs/lang.js` maps each Arabic text to the other two.
 - Whoever has the owner's GitHub token can take over the owner account: that is how the dashboard is linked, renewed when the token expires, and recovered when the password is forgotten.
 - After changing `server/worker.js`, deploy it to the Worker again; `update-github.bat` does not do that.
 
