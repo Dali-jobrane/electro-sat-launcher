@@ -1,7 +1,7 @@
 {
   "enabled": true,
-  "label": "OFFERS",
-  "message": "fahfgkjasgofhsahk",
+  "label": "dali",
+  "message": "win",
   "version": 2,
   "active": true,
   "style": {
@@ -10,7 +10,7 @@
   },
   "items": [
     {
-      "enabled": true,
+      "enabled": false,
       "label": "OFFERS",
       "message": "fahfgkjasgofhsahk",
       "color": "red"
