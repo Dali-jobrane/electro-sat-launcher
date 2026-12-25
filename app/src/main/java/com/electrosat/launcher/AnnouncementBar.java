@@ -8,7 +8,6 @@ import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextDirectionHeuristics;
 import android.text.TextPaint;
-import android.util.TypedValue;
 import android.view.View;
 
 import java.util.ArrayList;
@@ -34,8 +33,8 @@ final class AnnouncementBar extends View {
     private final HeightListener heightListener;
     private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final List<Segment> segments = new ArrayList<>();
-    private final int labelGap = dp(10);
-    private final int separatorGap = dp(26);
+    private final int labelGap = Ui.u(10);
+    private final int separatorGap = Ui.u(26);
     private String shownKey = "";
     private boolean running;
     private boolean stripRtl;
@@ -47,10 +46,10 @@ final class AnnouncementBar extends View {
     AnnouncementBar(Context context, HeightListener heightListener) {
         super(context);
         this.heightListener = heightListener;
-        setBackgroundColor(0xF21C1C1E);
-        setElevation(dp(8));
+        setBackgroundColor(0xE60B1220);
+        setElevation(Ui.u(8));
         setFocusable(false);
-        dot.setColor(0xFFE9B858);
+        dot.setColor(Ui.SIGNAL);
         setVisibility(GONE);
     }
 
@@ -77,7 +76,7 @@ final class AnnouncementBar extends View {
         stripWidth = 0f;
         offset = 0f;
         lastFrame = 0L;
-        speed = dp(feed.speedDpPerSecond);
+        speed = Ui.u(feed.speedDpPerSecond);
         for (AnnouncementFeed.Item item : feed.items) {
             Segment segment = new Segment();
             segment.label = line(item.label, feed.textSizeSp, item.accent, Typeface.BOLD);
@@ -90,7 +89,7 @@ final class AnnouncementBar extends View {
         }
         boolean visible = !segments.isEmpty();
         stripRtl = visible && segments.get(0).rtl;
-        int height = visible ? dp(feed.barHeightDp) : 0;
+        int height = visible ? Ui.u(feed.barHeightDp) : 0;
         if (visible && getLayoutParams() != null) {
             getLayoutParams().height = height;
             requestLayout();
@@ -130,7 +129,7 @@ final class AnnouncementBar extends View {
         drawLine(canvas, segment.label, label);
         drawLine(canvas, segment.message, message);
         float centre = stripRtl ? left + separatorGap : left + segment.content + separatorGap;
-        canvas.drawCircle(centre, getHeight() / 2f, dp(3), dot);
+        canvas.drawCircle(centre, getHeight() / 2f, Ui.u(3), dot);
     }
 
     private void drawLine(Canvas canvas, Layout line, float x) {
@@ -142,8 +141,8 @@ final class AnnouncementBar extends View {
 
     private Layout line(String value, int sizeSp, int color, int style) {
         TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        paint.setTypeface(Typeface.create("sans-serif", style));
-        paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, getResources().getDisplayMetrics()));
+        paint.setTypeface(style == Typeface.BOLD ? Ui.bold : Ui.regular);
+        paint.setTextSize(Ui.u(sizeSp));
         paint.setColor(color);
         int width = (int) Math.ceil(Layout.getDesiredWidth(value, paint)) + 1;
         return StaticLayout.Builder.obtain(value, 0, value.length(), paint, width)
@@ -166,9 +165,5 @@ final class AnnouncementBar extends View {
                     || direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) return true;
         }
         return false;
-    }
-
-    private int dp(int value) {
-        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
     }
 }
