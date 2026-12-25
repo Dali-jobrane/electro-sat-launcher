@@ -23,7 +23,7 @@ const $ = id => document.getElementById(id);
 const encoder = new TextEncoder();
 let token = null, page = 'ads', busy = false, lastUse = Date.now();
 const docs = {ads: null, apps: null};   // each: {draft, saved, sha}
-let account = null;    // the contents of login.json with its sha, or null when there is none yet
+let account = null;    // the contents of login.json, or null when there is none yet
 let renewal = null;    // the user name and password to keep when an expired token is replaced
 
 /* ---------- helpers ---------- */
@@ -56,10 +56,12 @@ async function openToken(user, password) {
 }
 async function saveAccount(user, password) {
   const box = await sealToken(token, user, password);
-  const saved = await api(filePath(LOGIN_FILE), {method: 'PUT', body: JSON.stringify({
-    message: 'Update dashboard sign-in', branch: 'main', sha: account ? account.sha : undefined, content: toBase64(encoder.encode(pretty(box)))
+  let sha;
+  try { sha = (await api(filePath(LOGIN_FILE) + '?ref=main')).sha; } catch (error) { if (error.status !== 404) throw error; }
+  await api(filePath(LOGIN_FILE), {method: 'PUT', body: JSON.stringify({
+    message: 'Update dashboard sign-in', branch: 'main', sha, content: toBase64(encoder.encode(pretty(box)))
   })});
-  account = {...box, sha: saved.content.sha};
+  account = box;
   localStorage.removeItem(VAULT);
 }
 async function openVault(password) {
@@ -78,11 +80,12 @@ async function api(path, options = {}, secret = token) {
   if (!response.ok) throw new ApiError(response.status);
   return response.json();
 }
+// Read as a plain file: GitHub's API allows few requests from a network that has not signed in.
 async function readAccount() {
-  try {
-    const file = await api(filePath(LOGIN_FILE) + '?ref=main');
-    account = {...JSON.parse(new TextDecoder().decode(fromBase64(file.content))), sha: file.sha};
-  } catch (error) { if (error.status !== 404) throw error; account = null; }
+  const response = await fetch(`https://raw.githubusercontent.com/${OWNER}/${REPO}/main/${LOGIN_FILE}?time=${Date.now()}`,
+    {cache: 'no-store', credentials: 'omit', redirect: 'error'});
+  if (!response.ok && response.status !== 404) throw new ApiError(response.status);
+  account = response.ok ? await response.json() : null;
 }
 const filePath = name => `/repos/${OWNER}/${REPO}/contents/${name}`;
 async function checkOwner(secret) {
