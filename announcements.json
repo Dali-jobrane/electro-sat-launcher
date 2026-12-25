@@ -5,8 +5,8 @@
   "version": 2,
   "active": true,
   "style": {
-    "size": "large",
-    "speed": "fast"
+    "size": "small",
+    "speed": "normal"
   },
   "items": [
     {
