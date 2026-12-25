@@ -1,16 +1,16 @@
 {
-  "enabled": false,
-  "label": "dali",
-  "message": "win",
+  "enabled": true,
+  "label": "OFFERS",
+  "message": "fahfgkjasgofhsahk",
   "version": 2,
-  "active": false,
+  "active": true,
   "style": {
     "size": "small",
-    "speed": "normal"
+    "speed": "fast"
   },
   "items": [
     {
-      "enabled": false,
+      "enabled": true,
       "label": "OFFERS",
       "message": "fahfgkjasgofhsahk",
       "color": "red"
