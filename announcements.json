@@ -16,7 +16,7 @@
       "color": "red"
     },
     {
-      "enabled": false,
+      "enabled": true,
       "label": "dali",
       "message": "win",
       "color": "green"
