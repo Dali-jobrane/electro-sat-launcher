@@ -43,8 +43,8 @@ final class CodePage extends Page implements StoreEngine.Listener {
     private TextView badge;
     private TextView advice;
     private LinearLayout buttons;
-    private TextView firstButton;
-    private TextView secondButton;
+    private FrameLayout firstButton;
+    private FrameLayout secondButton;
     private String shownButtons = "";
 
     CodePage(ElectroSatActivity host, StoreEngine store, StoreEngine.Listener below) {
@@ -357,25 +357,27 @@ final class CodePage extends Page implements StoreEngine.Listener {
         keepFocus();
     }
 
-    private void set(TextView button, int text, Runnable action, boolean strong) {
-        button.setText(text);
+    private void set(FrameLayout button, int text, Runnable action, boolean strong) {
+        TextView label = (TextView) button.getChildAt(0);
+        label.setText(text);
+        label.setTextColor(strong ? Ui.ON_SIGNAL : Ui.CREAM);
+        button.setContentDescription(label.getText());
         button.setTag(strong);
-        button.setTextColor(strong ? Ui.ON_SIGNAL : Ui.CREAM);
         button.setBackground(Ui.shape(strong ? Ui.SIGNAL : Ui.RAISED, 26));
         button.setOnClickListener(v -> action.run());
         press(button, button.isFocused(), strong, 26);
     }
 
-    private TextView button() {
-        TextView button = Ui.line(host, "", 17, Ui.CREAM, true);
-        button.setGravity(Gravity.CENTER);
-        button.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+    /** A frame around the words, because a one-line TextView draws the focus ring out of sight. */
+    private FrameLayout button() {
+        FrameLayout button = new FrameLayout(host);
         button.setPadding(Ui.u(28), 0, Ui.u(28), 0);
-        button.setMinWidth(Ui.u(150));
+        button.setMinimumWidth(Ui.u(150));
         button.setFocusable(true);
         button.setClickable(true);
         button.setDefaultFocusHighlightEnabled(false);
         button.setOnFocusChangeListener((v, focused) -> press(v, focused, Boolean.TRUE.equals(v.getTag()), 26));
+        button.addView(Ui.line(host, "", 17, Ui.CREAM, true), new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -1);
         params.setMarginStart(Ui.u(8));
         params.setMarginEnd(Ui.u(8));
