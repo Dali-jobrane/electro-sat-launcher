@@ -27,6 +27,13 @@
       "version": "2.0.3",
       "description": "Experience TizenTube on other devices that are not Tizen.",
       "iconUrl": "https://raw.githubusercontent.com/Dali-jobrane/electro-sat-launcher/9434133fb059a8f4ee07cd899be7ca6382c6c5d1/apps/icon-my3omzfi3.png"
+    },
+    {
+      "name": "Plume",
+      "apkUrl": "https://github.com/aradhyas8/Plume_Launcher/releases/download/v1.8/Plume-1.8.apk",
+      "version": "1.8",
+      "description": "🪶 A lightweight, ad-free launcher for Android TV and Google TV. No tracking, no ads. Available on Google Play",
+      "iconUrl": "https://raw.githubusercontent.com/Dali-jobrane/electro-sat-launcher/2eacf5b13ca5593f62cdb8dc4f973067cb65ee94/apps/icon-my3prajg4.png"
     }
   ]
 }
