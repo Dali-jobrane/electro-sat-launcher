@@ -30,7 +30,7 @@ Publish each APK as a GitHub Release named `v` plus its version, with the asset 
 - The owner can hand the dashboard to another user (**نقل ملكية اللوحة**) and stay as an ordinary user or leave. There is always exactly one owner.
 - A browser stays signed in until someone signs out there, the account is changed or stopped, or it is not used for 60 days.
 - The page is in Arabic, French and English and starts in the device's language. Arabic is written in `docs/dashboard.js` and `docs/index.html`; `docs/lang.js` maps each Arabic text to the other two.
-- After changing `style.css`, `lang.js` or `dashboard.js`, raise the `?v=` numbers in `docs/index.html`, or browsers mix old and new files for ten minutes.
+- After changing `style.css`, `lang.js`, `icons.js` or `dashboard.js`, raise the `?v=` numbers in `docs/index.html`, or browsers mix old and new files for ten minutes.
 - If the owner forgets the password, **نسيت كلمة السر؟** asks for a short-lived fine-grained token from the `Dali-jobrane` account as proof. Whoever controls that account can always recover the dashboard.
 - After changing `server/worker.js`, deploy it to the Worker again; `update-github.bat` does not do that.
 
@@ -52,7 +52,7 @@ The owner edits it in **التواصل**; the Worker refuses it to everyone else
 
 ## App store
 
-**App store** on the home screen lists the apps in `catalog.json`, which the dashboard edits. New apps appear without a launcher update. Each app needs a `name` and an HTTPS `apkUrl`, which may be the file, a redirect or a page that starts the download (launcher 1.2.1 and later); `version`, `description` and `iconUrl` are optional. The launcher reads the package name from the downloaded APK, shows **Update** when `version` is newer than the installed one, and Android asks for confirmation before each install.
+**App store** on the home screen lists the apps in `catalog.json`, which the dashboard edits. New apps appear without a launcher update. Each app needs a `name` and an HTTPS `apkUrl`, which may be the file, a redirect or a page that starts the download (launcher 1.2.1 and later); `version`, `description` and `iconUrl` are optional. The launcher reads the package name from the downloaded APK, shows **Update** when `version` is newer than the installed one, and Android asks for confirmation before each install. The dashboard finds `iconUrl` by itself: `docs/icons.js` reads the icon out of the APK behind the link (or the logo of its page) through the Worker's `/peek`, and **نشر** stores it as `apps/icon-….png`. A picture chosen by hand is stored as `apps/picture-….png` and is never replaced automatically.
 
 ## Releases
 

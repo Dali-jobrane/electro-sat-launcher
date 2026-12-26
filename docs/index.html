@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https:; manifest-src 'self'; connect-src https://electro-sat-dashboard.asg-estca.workers.dev; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https: data:; manifest-src 'self'; connect-src https://electro-sat-dashboard.asg-estca.workers.dev; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
@@ -13,9 +13,10 @@
   <link rel="manifest" href="app.webmanifest?v=8">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=8">
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=8">
-  <link rel="stylesheet" href="style.css?v=10">
-  <script src="lang.js?v=10" defer></script>
-  <script src="dashboard.js?v=10" defer></script>
+  <link rel="stylesheet" href="style.css?v=11">
+  <script src="lang.js?v=11" defer></script>
+  <script src="icons.js?v=11" defer></script>
+  <script src="dashboard.js?v=11" defer></script>
 </head>
 <body>
   <noscript>فعّل JavaScript لاستخدام اللوحة.</noscript>
@@ -101,6 +102,7 @@
         <div class="head"><h2>تطبيقات المتجر</h2><button type="button" class="quiet" data-history="apps">السجل</button><button type="button" class="outline" id="add-app">تطبيق جديد</button></div>
         <p class="note">تظهر في متجر اللانشر بهذا الترتيب. يصلح أي رابط ينزّل التطبيق، حتى لو كان صفحة تنزيل وليس ملفًا.</p>
         <div id="app-list" class="list"></div>
+        <input id="picture" type="file" accept="image/png,image/jpeg,image/webp" hidden>
         <input id="file" type="file" accept=".apk,application/vnd.android.package-archive" hidden>
       </main>
 

@@ -12,6 +12,8 @@ const SESSION_DAYS = 60;   // counted again from each day of use, so only an unu
 const DAY = 24 * 3600000;
 const MAX_USERS = 50;
 const MAX_UPLOAD = 41 * 1024 * 1024;   // 30 MB as base64
+const MAX_PICTURE = 400 * 1024;
+const MAX_PEEK = 12 * 1024 * 1024 + 8192;
 const WINDOW = 15 * 60 * 1000;
 const CONTACTS = ['whatsapp', 'phone', 'facebook', 'instagram', 'tiktok', 'youtube', 'telegram', 'website', 'email'];
 const COLORS = ['gold', 'red', 'green', 'blue'];
@@ -187,6 +189,46 @@ const shapes = {
     })};
   }
 };
+
+/* ---------- a part of a file behind an app's link, for docs/icons.js, which the browser may not read itself ---------- */
+const TV = 'Mozilla/5.0 (Linux; Android 11; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+async function peek({url, from, to, trail}) {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to <= from || to - from > MAX_PEEK || !/^[\x20-\x7e]{0,4000}$/.test(trail)) refuse(400, 'content');
+  const jar = new Map(trail.split('; ').filter(Boolean).map(pair => [pair.split('=')[0], pair]));
+  let at = link(url), answer;
+  for (let hop = 0; ; hop++) {
+    if (hop > 9) refuse(502, 'far');
+    const headers = {'User-Agent': TV, Accept: '*/*', 'Accept-Encoding': 'identity', Range: `bytes=${from}-${to - 1}`};
+    if (jar.size) headers.Cookie = [...jar.values()].join('; ').slice(0, 4000);
+    try { answer = await fetch(at, {headers, redirect: 'manual', signal: AbortSignal.timeout(20000)}); } catch (_) { refuse(502, 'far'); }
+    for (const cookie of answer.headers.getSetCookie()) { const pair = cookie.split(';')[0].trim(); if (/^[\x21-\x7e ]+$/.test(pair)) jar.set(pair.split('=')[0], pair); }
+    const next = answer.status >= 300 && answer.status < 400 && answer.headers.get('Location');
+    if (!next) break;
+    try { at = link(new URL(next, at).href); } catch (_) { refuse(502, 'far'); }
+  }
+  if (!answer.ok) refuse(502, 'far');
+  const part = answer.status === 206, total = Number(part ? (answer.headers.get('Content-Range') || '').split('/')[1] : answer.headers.get('Content-Length')) || 0;
+  // A server that cannot send a part sends everything from the start; what comes before the part is dropped.
+  let skip = part ? 0 : from, left = to - from;
+  if (skip > 40 * 1024 * 1024) { await answer.body.cancel(); refuse(502, 'far'); }
+  const reader = answer.body.getReader();
+  const body = new ReadableStream({
+    async pull(out) {
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) return out.close();
+        const chunk = skip >= value.length ? null : value.subarray(skip, skip + left);
+        skip = Math.max(0, skip - value.length);
+        if (!chunk) continue;
+        out.enqueue(chunk); left -= chunk.length;
+        if (left <= 0) { out.close(); reader.cancel().catch(() => {}); }
+        return;
+      }
+    },
+    cancel: () => reader.cancel()
+  });
+  return {body, headers: {'Content-Type': 'application/octet-stream', 'X-Url': new URL(at).href, 'X-Total': String(total), 'X-Trail': [...jar.values()].join('; ').slice(0, 4000), 'Access-Control-Expose-Headers': 'X-Url, X-Total, X-Trail'}};
+}
 
 /* ---------- requests ---------- */
 async function body(request, most = 200000) {
@@ -392,11 +434,13 @@ async function route(request, env, url) {
     const names = Object.fromEntries(known.results.map(entry => [entry.ref, entry.user]));
     return data.map(entry => ({ref: entry.sha, date: entry.commit.author.date, user: names[entry.sha] || ''}));
   }
+  if (is('POST', 'peek')) { may(me, 'apps'); return {part: await peek(await body(request))}; }
   if (is('POST', 'upload')) {
     may(me, 'apps');
     const size = Number(request.headers.get('Content-Length')), name = second;
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,90}\.apk$/.test(name)) refuse(400, 'content');
-    if (!size || size > MAX_UPLOAD) refuse(413, 'size');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,90}\.(apk|png)$/.test(name)) refuse(400, 'content');
+    const picture = name.endsWith('.png');
+    if (!size || size > (picture ? MAX_PICTURE : MAX_UPLOAD)) refuse(413, 'size');
     // The file is passed on as it arrives: it is too large to hold and check here.
     const start = encoder.encode(JSON.stringify({message: `Upload ${name} from dashboard`, branch: 'main'}).slice(0, -1) + ',"content":"'), end = encoder.encode('"}');
     const pipe = new FixedLengthStream(start.length + size + end.length);
@@ -410,7 +454,7 @@ async function route(request, env, url) {
       await last.close();
     })();
     const [{data}] = await Promise.all([github(await savedToken(db), contents('apps/' + name), {method: 'PUT', body: pipe.readable, duplex: 'half'}), send]);
-    await note(db, me, 'upload', name);
+    if (!picture) await note(db, me, 'upload', name);
     return {url: `https://raw.githubusercontent.com/${OWNER}/${REPO}/${data.commit.sha}/apps/${name}`};
   }
   if (first === 'releases') {
@@ -450,6 +494,7 @@ export default {
     try {
       await prepare(env.DB);
       const result = await route(request, env, new URL(request.url));
+      if (result.part) return new Response(result.part.body, {headers: {...headers, ...result.part.headers}});
       return result instanceof Response ? result : answer(200, result);
     } catch (error) {
       if (error instanceof Refusal) return answer(error.status, {error: error.code});

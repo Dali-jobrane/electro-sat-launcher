@@ -120,6 +120,13 @@ function explain(error) {
   return t('تعذر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.');
 }
 
+// A part of a file on another site, through the server. Used by icons.js.
+async function peek(url, from, to, trail) {
+  const response = await fetch(SERVER + '/peek', {method: 'POST', headers: {Authorization: 'Bearer ' + session, 'Content-Type': 'application/json'}, cache: 'no-store', credentials: 'omit', redirect: 'error', body: JSON.stringify({url, from, to, trail})});
+  if (!response.ok) throw new ServerError(response.status, (await response.json().catch(() => ({}))).error || '');
+  return {bytes: new Uint8Array(await response.arrayBuffer()), url: response.headers.get('X-Url'), total: Number(response.headers.get('X-Total')), trail: response.headers.get('X-Trail') || ''};
+}
+
 /* ---------- data ---------- */
 function readAds(raw) {
   const style = raw.style || {};
@@ -236,7 +243,7 @@ function problem(key) {
   for (const [i, a] of docs.apps.draft.entries()) {
     if (!a.name.trim()) return t('أدخل اسم التطبيق {0}.', i + 1);
     if (docs.apps.draft.findIndex(b => b.name.trim() === a.name.trim()) !== i) return t('الاسم «{0}» مكرر.', a.name.trim());
-    const link = linkProblem(a.apkUrl) || (a.iconUrl && linkProblem(a.iconUrl));
+    const link = linkProblem(a.apkUrl) || (a.iconUrl && !isPicture(a.iconUrl) && linkProblem(a.iconUrl));
     if (link) return `«${a.name.trim()}»: ${link}`;
   }
   return '';
@@ -272,6 +279,7 @@ function openPage(key) {
   document.querySelector('.desk').classList.toggle('solo', !FILES[key]);
   $('tv-home').hidden = key !== 'ads'; $('tv-store').hidden = key !== 'apps'; $('tv-contact').hidden = key !== 'contact';
   if (key === 'versions') loadVersions();
+  if (key === 'apps') lookForIcons();
   if (key === 'users') loadUsers();
   refresh(); restartPreview();
 }
@@ -371,9 +379,59 @@ function renderAds() {
   }));
   if (!draft.items.length) list.append(el('p', {className: 'empty', textContent: t('لا توجد إعلانات. أضف أول إعلان ليظهر الشريط.')}));
 }
+/* ---------- app icons: found behind the link by themselves, or a picture from this device ---------- */
+// Until "publish", a new icon is kept in the draft as a picture and nothing is written anywhere.
+const isPicture = value => value.startsWith('data:image/png;base64,');
+const iconFor = new Map();        // link → a picture, '' when there is none, or null while looking
+const ownPicture = new WeakSet(); // apps whose picture was chosen by hand
+const redraw = new WeakMap();
+let iconQueue = Promise.resolve();
+// An icon that came from the link follows the link; one that a person chose stays.
+const mayReplace = app => !app.iconUrl || (!ownPicture.has(app) && (isPicture(app.iconUrl) || /\/apps\/icon-\w+\.png$/.test(app.iconUrl)));
+function lookForIcon(app, changed) {
+  const link = directLink(app.apkUrl.trim());
+  if (!link || linkProblem(link) || !mayReplace(app) || (app.iconUrl && !changed)) return;
+  // The list may have been read again in the meantime, so the app is looked up by its link.
+  const use = () => {
+    const picture = iconFor.get(link);
+    for (const one of docs.apps ? docs.apps.draft : []) {
+      if (directLink(one.apkUrl.trim()) !== link) continue;
+      if (picture && mayReplace(one) && one.iconUrl !== picture && (!one.iconUrl || one === app)) { one.iconUrl = picture; edited(); }
+      else if (picture === '' && one === app && changed && one.iconUrl) { one.iconUrl = ''; edited(); }
+      redraw.get(one)?.();
+    }
+  };
+  if (iconFor.has(link)) { use(); return; }
+  iconFor.set(link, null);
+  redraw.get(app)?.();
+  iconQueue = iconQueue.then(async () => {
+    try { iconFor.set(link, await AppIcon.find(link, peek)); }
+    catch (error) { if (error.status === 401) iconFor.delete(link); else iconFor.set(link, ''); }
+    use();
+  });
+}
+const lookForIcons = () => { if (docs.apps) for (const app of docs.apps.draft) lookForIcon(app, false); };
+let pictureFor = null;
+function pickPicture(app) { pictureFor = app; $('picture').value = ''; $('picture').click(); }
+$('picture').addEventListener('change', async () => {
+  const file = $('picture').files[0], app = pictureFor;
+  if (!file || !app) return;
+  try {
+    app.iconUrl = await AppIcon.picture(new Uint8Array(await file.arrayBuffer()));
+    ownPicture.add(app); edited(); redraw.get(app)?.();
+  } catch (_) { announce(t('لا تصلح هذه الصورة. اختر صورة PNG أو JPG أكبر من 48 نقطة.'), 'bad'); }
+});
+async function publishIcons() {
+  for (const [i, app] of docs.apps.draft.entries()) {
+    if (!isPicture(app.iconUrl)) continue;
+    const name = `${ownPicture.has(app) ? 'picture' : 'icon'}-${Date.now().toString(36)}${i}.png`;
+    app.iconUrl = (await server('POST', '/upload/' + name, app.iconUrl.slice(app.iconUrl.indexOf(',') + 1))).url;
+  }
+}
+
 function appIcon(app) {
   const box = el('span', {className: 'icon', textContent: ([...app.name.trim()][0] || '?').toUpperCase()});
-  if (app.iconUrl && !linkProblem(app.iconUrl)) {
+  if (app.iconUrl && (isPicture(app.iconUrl) || !linkProblem(app.iconUrl))) {
     const image = el('img', {alt: '', referrerPolicy: 'no-referrer', src: directLink(app.iconUrl.trim())});
     image.addEventListener('load', () => box.replaceChildren(image));
   }
@@ -384,7 +442,8 @@ function renderApps() {
   list.replaceChildren(...apps.map((app, i) => {
     const title = el('b', {dir: 'auto'}), warning = el('span', {className: 'warn'});
     const open = el('a', {textContent: t('جرّب الرابط'), target: '_blank', rel: 'noopener noreferrer'});
-    let icon = appIcon(app);
+    const note = el('small', {className: 'icon-note'}), change = el('button', {type: 'button', className: 'outline', onclick: () => pickPicture(app)});
+    let icon = appIcon(app), timer = 0;
     const mark = () => {
       title.textContent = app.name.trim() || t('تطبيق بلا اسم');
       const issue = app.apkUrl.trim() ? linkProblem(app.apkUrl) : '';
@@ -392,19 +451,29 @@ function renderApps() {
       open.hidden = !app.apkUrl.trim() || !!issue;
       if (!open.hidden) open.href = app.apkUrl.trim();
       const next = appIcon(app); icon.replaceWith(next); icon = next;
+      const found = iconFor.get(directLink(app.apkUrl.trim()));
+      note.textContent = isPicture(app.iconUrl) ? t('الأيقونة جاهزة. اضغط «نشر» لتظهر على التلفاز.') : app.iconUrl ? '' : found === null ? t('جارٍ جلب الأيقونة…') : found === '' ? t('لم أجد أيقونة وراء هذا الرابط. اختر صورة من جهازك.') : '';
+      note.hidden = !note.textContent;
+      change.textContent = app.iconUrl ? t('غيّر الأيقونة') : t('اختر صورة للأيقونة');
     };
+    redraw.set(app, mark);
     const text = (name, key, props = {}, ...extra) => el('label', {}, name, bind(el('input', props), app, key, mark), ...extra);
     const upload = el('button', {type: 'button', className: 'outline', textContent: t('ارفع APK من هذا الجهاز'), onclick: () => pickFile(app)});
+    const link = text(t('رابط التنزيل'), 'apkUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}, warning);
+    link.querySelector('input').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => lookForIcon(app, true), 900); });
+    const address = el('input', {dir: 'ltr', type: 'url', placeholder: 'https://', value: isPicture(app.iconUrl) ? '' : app.iconUrl});
+    address.addEventListener('input', () => { app.iconUrl = address.value; if (address.value) ownPicture.add(app); else ownPicture.delete(app); mark(); edited(); });
     const card = el('article', {},
       el('div', {className: 'row'}, el('span', {className: 'app-id state'}, icon, title), ...tools(apps, i, renderApps, t('التطبيق'))),
       text(t('الاسم'), 'name', {maxLength: 80, dir: 'auto'}),
-      text(t('رابط التنزيل'), 'apkUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}, warning),
-      el('div', {className: 'link-tools row'}, upload, open),
-      el('details', {open: !!(app.version || app.description || app.iconUrl)}, el('summary', {textContent: t('الإصدار والوصف والأيقونة')}),
+      link,
+      note,
+      el('div', {className: 'link-tools row'}, upload, change, open),
+      el('details', {open: !!(app.version || app.description)}, el('summary', {textContent: t('الإصدار والوصف والأيقونة')}),
         el('div', {className: 'fields'},
           text(t('الإصدار'), 'version', {maxLength: 32, dir: 'ltr', placeholder: '1.0.0'}, el('small', {textContent: t('زده عند رفع نسخة أحدث ليظهر زر التحديث على الأجهزة.')})),
           text(t('وصف قصير'), 'description', {maxLength: 160, dir: 'auto'}),
-          text(t('رابط الأيقونة'), 'iconUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}, el('small', {textContent: t('اختياري. بدونه يظهر أول حرف من الاسم.')})))));
+          field(t('رابط الأيقونة'), address, el('small', {textContent: t('اختياري. تُجلب الأيقونة وحدها من رابط التنزيل.')})))));
     mark();
     return card;
   }));
@@ -474,6 +543,7 @@ $('file').addEventListener('change', async () => {
     const name = `${base}-${Date.now().toString(36)}.apk`;
     app.apkUrl = (await server('POST', '/upload/' + name, await fileBase64(file))).url;
     if (!app.name.trim()) app.name = base;
+    if (mayReplace(app)) try { app.iconUrl = await AppIcon.fromFile(file); } catch (_) { iconFor.set(app.apkUrl, ''); }
     result = [t('رُفع الملف ووُضع رابطه. اضغط «نشر» ليظهر في المتجر.'), ''];
   } catch (error) { result = [error.message === 'apk' ? t('هذا الملف ليس تطبيق أندرويد (APK).') : explain(error), 'bad']; }
   busy = false; if (docs.apps) renderApps(); restartPreview(); announce(...result);
@@ -817,16 +887,18 @@ $('publish').addEventListener('click', async () => {
   let result = [t('نُشر. يصل إلى الأجهزة خلال ثوانٍ.'), 'good'];
   try {
     for (const key of keys) {
+      if (key === 'apps') await publishIcons();
       const doc = docs[key], body = pretty(codecs[key].write(doc.draft));
       doc.sha = (await server('PUT', '/file/' + key, {sha: doc.sha, data: JSON.parse(body)})).sha; doc.saved = body;
     }
   } catch (error) { result = [explain(error), 'bad']; }
-  busy = false; announce(...result);
+  busy = false; if (keys.includes('apps')) renderApps();
+  announce(...result);
 });
 async function reloadAll() {
   busy = true; announce(t('جارٍ التحميل…'));
   let failure = '';
-  try { for (const key of Object.keys(FILES)) if (allowed(key)) await load(key); lastLoad = Date.now(); render(); } catch (error) { failure = explain(error); }
+  try { for (const key of Object.keys(FILES)) if (allowed(key)) await load(key); lastLoad = Date.now(); render(); if (page === 'apps') lookForIcons(); } catch (error) { failure = explain(error); }
   busy = false; announce(failure, 'bad');
 }
 $('discard').addEventListener('click', () => {

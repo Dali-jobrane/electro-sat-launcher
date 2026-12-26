@@ -67,7 +67,6 @@ const WORDS = {
   'زده عند رفع نسخة أحدث ليظهر زر التحديث على الأجهزة.': ['Augmentez-la avec chaque nouvelle version pour afficher le bouton de mise à jour.', 'Raise it with each newer version to show the update button on devices.'],
   'وصف قصير': ['Courte description', 'Short description'],
   'رابط الأيقونة': ['Lien de l’icône', 'Icon link'],
-  'اختياري. بدونه يظهر أول حرف من الاسم.': ['Facultatif. Sans icône, la première lettre du nom s’affiche.', 'Optional. Without it, the first letter of the name is shown.'],
   'المتجر فارغ. أضف أول تطبيق باسمه ورابطه.': ['La boutique est vide. Ajoutez une première application avec son nom et son lien.', 'The store is empty. Add the first app with its name and link.'],
   'الملف أكبر من 30 ميغابايت. ضع رابطًا له بدلًا من رفعه.': ['Le fichier dépasse 30 Mo. Utilisez plutôt un lien.', 'The file is larger than 30 MB. Use a link instead.'],
   'جارٍ رفع الملف… لا تغلق الصفحة.': ['Envoi du fichier… Ne fermez pas la page.', 'Uploading the file… Do not close the page.'],
@@ -254,5 +253,12 @@ const WORDS = {
   'اسم آخر على التلفاز (اختياري)': ['Autre nom sur la TV (facultatif)', 'Another name on the TV (optional)'],
   'لا توجد وسائل تواصل. أضف رقمًا أو حسابًا أو موقعًا.': ['Aucun contact. Ajoutez un numéro, un compte ou un site.', 'No contacts yet. Add a number, an account or a website.'],
   'سجل وسائل التواصل': ['Historique des contacts', 'Contact history'],
-  'نشر وسائل التواصل': ['a publié les contacts', 'published the contact details']
+  'نشر وسائل التواصل': ['a publié les contacts', 'published the contact details'],
+  'لا تصلح هذه الصورة. اختر صورة PNG أو JPG أكبر من 48 نقطة.': ['Image inutilisable. Choisissez un PNG ou un JPG de plus de 48 pixels.', 'This picture can’t be used. Choose a PNG or JPG larger than 48 pixels.'],
+  'الأيقونة جاهزة. اضغط «نشر» لتظهر على التلفاز.': ['L’icône est prête. Appuyez sur « Publier » pour l’afficher sur la TV.', 'The icon is ready. Press “Publish” to show it on the TV.'],
+  'جارٍ جلب الأيقونة…': ['Recherche de l’icône…', 'Getting the icon…'],
+  'لم أجد أيقونة وراء هذا الرابط. اختر صورة من جهازك.': ['Aucune icône derrière ce lien. Choisissez une image de votre appareil.', 'No icon was found behind this link. Choose a picture from your device.'],
+  'غيّر الأيقونة': ['Changer l’icône', 'Change icon'],
+  'اختر صورة للأيقونة': ['Choisir une image', 'Choose an icon picture'],
+  'اختياري. تُجلب الأيقونة وحدها من رابط التنزيل.': ['Facultatif. L’icône est trouvée automatiquement à partir du lien.', 'Optional. The icon is found by itself from the download link.']
 };
