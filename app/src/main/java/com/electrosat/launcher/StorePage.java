@@ -3,6 +3,7 @@ package com.electrosat.launcher;
 import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.BidiFormatter;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -39,7 +40,7 @@ final class StorePage extends Page implements StoreEngine.Listener {
 
     @Override View build() {
         View built = super.build();
-        corner.addView(codeButton(), new LinearLayout.LayoutParams(-2, Ui.u(46)));
+        corner.addView(codeButton(), new LinearLayout.LayoutParams(-2, Ui.u(36)));
         store.attach(this);
         return built;
     }
@@ -48,16 +49,16 @@ final class StorePage extends Page implements StoreEngine.Listener {
     private View codeButton() {
         LinearLayout button = new LinearLayout(host);
         button.setGravity(Gravity.CENTER_VERTICAL);
-        button.setPadding(Ui.u(18), 0, Ui.u(22), 0);
-        button.setBackground(Ui.shape(Ui.RAISED, 23));
+        button.setPadding(Ui.u(14), 0, Ui.u(16), 0);
+        button.setBackground(Ui.shape(Ui.RAISED, 18));
         button.setFocusable(true);
         button.setClickable(true);
         button.setDefaultFocusHighlightEnabled(false);
-        button.addView(Ui.icon(host, R.drawable.ic_code, Ui.SIGNAL), new LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)));
+        button.addView(Ui.icon(host, R.drawable.ic_code, Ui.SIGNAL), new LinearLayout.LayoutParams(Ui.u(17), Ui.u(17)));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-        params.setMarginStart(Ui.u(11));
-        button.addView(Ui.line(host, host.getString(R.string.code_button), 17, Ui.CREAM, true), params);
-        button.setOnFocusChangeListener((v, focused) -> Ui.focus(v, focused, 23, 1.04f));
+        params.setMarginStart(Ui.u(8));
+        button.addView(Ui.line(host, host.getString(R.string.code_button), 13.5f, Ui.CREAM, true), params);
+        button.setOnFocusChangeListener((v, focused) -> Ui.focus(v, focused, 18, 1f));
         button.setOnClickListener(v -> host.openCode(this));
         return button;
     }
@@ -172,7 +173,7 @@ final class StorePage extends Page implements StoreEngine.Listener {
     private boolean bind(Card card) {
         StoreEngine.State state = store.state(card.entry);
         AppCatalog.Entry entry = card.entry;
-        String version = entry.version.isEmpty() ? "" : host.getString(R.string.version, entry.version);
+        String version = entry.version.isEmpty() ? "" : host.getString(R.string.version, BidiFormatter.getInstance(Ui.rtl(host.root())).unicodeWrap(entry.version));
         String about = entry.description.isEmpty() ? version : entry.description;
         String detail = about;
         int button = R.string.install;

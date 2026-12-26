@@ -29,6 +29,7 @@ abstract class Page extends Layer {
         column.setOrientation(LinearLayout.VERTICAL);
         LinearLayout head = new LinearLayout(host);
         head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setClipChildren(false); // the focus ring reaches a little over the edge of a control
         head.setPadding(Ui.u(Ui.MARGIN), Ui.u(26), Ui.u(Ui.MARGIN), Ui.u(6));
         LinearLayout copy = new LinearLayout(host);
         copy.setOrientation(LinearLayout.VERTICAL);
@@ -39,6 +40,7 @@ abstract class Page extends Layer {
         head.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
         corner = new LinearLayout(host);
         corner.setGravity(Gravity.CENTER_VERTICAL);
+        corner.setClipChildren(false);
         head.addView(corner, new LinearLayout.LayoutParams(-2, -2));
         column.addView(head);
         scroll = new ScrollView(host);
