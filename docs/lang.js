@@ -62,7 +62,6 @@ const WORDS = {
   'التطبيق': ['l’application', 'the app'],
   'الاسم': ['Nom', 'Name'],
   'رابط التنزيل': ['Lien de téléchargement', 'Download link'],
-  'الإصدار والوصف والأيقونة': ['Version, description et icône', 'Version, description and icon'],
   'الإصدار': ['Version', 'Version'],
   'يُقرأ وحده من التطبيق، وعند تغيّره يظهر زر التحديث على الأجهزة.': ['Lue automatiquement dans l’application. Quand elle change, les appareils proposent la mise à jour.', 'Read from the app by itself. When it changes, devices offer the update.'],
   'وصف قصير': ['Courte description', 'Short description'],

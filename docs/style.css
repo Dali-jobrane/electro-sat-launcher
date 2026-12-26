@@ -109,6 +109,16 @@ article.off{--c:var(--line)!important}
 .icon{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:var(--raised);color:var(--signal);font-weight:700;font-size:20px;overflow:hidden}
 .icon img{width:100%;height:100%;object-fit:cover}
 .app-id b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app{padding:4px 12px;gap:8px;grid-template-columns:minmax(0,1fr)}
+.app>.row{flex-wrap:nowrap;gap:2px}
+.app>.row button{min-width:38px;padding-inline:8px}
+.app>.row .app-id{flex:1;min-height:48px;padding-inline:0;justify-content:start;text-align:start;color:var(--cream)}
+.app-id::before{content:"+";flex:none;font-size:20px;color:var(--signal);width:14px;text-align:center}
+.app-id[aria-expanded=true]::before{content:"−"}
+.app .app-id .icon{width:40px;height:40px;border-radius:10px}
+#app-list{gap:8px}
+.app-more{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding-block:8px}
+.app-more[hidden]{display:none}
 .warn{color:var(--bad);font-size:14px;font-weight:400}
 .link-tools{display:flex;gap:8px;flex-wrap:wrap}
 details{display:grid}

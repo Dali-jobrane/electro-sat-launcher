@@ -242,10 +242,11 @@ function problem(key) {
     return '';
   }
   for (const [i, a] of docs.apps.draft.entries()) {
-    if (!a.name.trim()) return t('أدخل اسم التطبيق {0}.', i + 1);
-    if (docs.apps.draft.findIndex(b => b.name.trim() === a.name.trim()) !== i) return t('الاسم «{0}» مكرر.', a.name.trim());
     const link = linkProblem(a.apkUrl) || (a.iconUrl && !isPicture(a.iconUrl) && linkProblem(a.iconUrl));
-    if (link) return `«${a.name.trim()}»: ${link}`;
+    const issue = !a.name.trim() ? t('أدخل اسم التطبيق {0}.', i + 1)
+      : docs.apps.draft.findIndex(b => b.name.trim() === a.name.trim()) !== i ? t('الاسم «{0}» مكرر.', a.name.trim())
+      : link ? `«${a.name.trim()}»: ${link}` : '';
+    if (issue) { opened.add(a); return issue; }
   }
   return '';
 }
@@ -456,6 +457,8 @@ function appIcon(app) {
   }
   return box;
 }
+// Each app is one line until its name is pressed. A new app starts open.
+const opened = new WeakSet();
 function renderApps() {
   const apps = docs.apps.draft, list = $('app-list');
   list.replaceChildren(...apps.map((app, i) => {
@@ -484,19 +487,23 @@ function renderApps() {
     link.querySelector('input').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => lookUp(app, true), 900); });
     const address = el('input', {dir: 'ltr', type: 'url', placeholder: 'https://', value: isPicture(app.iconUrl) ? '' : app.iconUrl});
     address.addEventListener('input', () => { app.iconUrl = address.value; if (address.value) ownPicture.add(app); else ownPicture.delete(app); mark(); edited(); });
-    const card = el('article', {},
-      el('div', {className: 'row'}, el('span', {className: 'app-id state'}, icon, title), ...tools(apps, i, renderApps, t('التطبيق'))),
+    const more = el('div', {className: 'app-more', id: 'app-' + i, hidden: !opened.has(app)},
       text(t('الاسم'), 'name', {maxLength: 80, dir: 'auto'}),
       link,
       note,
       el('div', {className: 'link-tools row'}, upload, change, open),
-      el('details', {open: !!(app.version || app.description)}, el('summary', {textContent: t('الإصدار والوصف والأيقونة')}),
-        el('div', {className: 'fields'},
+      el('div', {className: 'fields'},
           text(t('الإصدار'), 'version', {maxLength: 32, dir: 'ltr', placeholder: '1.0.0'}, el('small', {textContent: t('يُقرأ وحده من التطبيق، وعند تغيّره يظهر زر التحديث على الأجهزة.')})),
           text(t('وصف قصير'), 'description', {maxLength: 160, dir: 'auto'}),
-          field(t('رابط الأيقونة'), address, el('small', {textContent: t('اختياري. تُجلب الأيقونة وحدها من رابط التنزيل.')})))));
+          field(t('رابط الأيقونة'), address, el('small', {textContent: t('اختياري. تُجلب الأيقونة وحدها من رابط التنزيل.')}))));
+    const head = el('button', {type: 'button', className: 'app-id state', onclick: () => {
+      more.hidden = !more.hidden;
+      if (more.hidden) opened.delete(app); else opened.add(app);
+      head.setAttribute('aria-expanded', String(!more.hidden));
+    }}, icon, title);
+    head.setAttribute('aria-expanded', String(!more.hidden)); head.setAttribute('aria-controls', more.id);
     mark();
-    return card;
+    return el('article', {className: 'app'}, el('div', {className: 'row'}, head, ...tools(apps, i, renderApps, t('التطبيق'))), more);
   }));
   if (!apps.length) list.append(el('p', {className: 'empty', textContent: t('المتجر فارغ. أضف أول تطبيق باسمه ورابطه.')}));
 }
@@ -906,7 +913,7 @@ $('publish').addEventListener('click', async () => {
   if (busy || !keys.length) return;
   for (const key of keys) {
     const issue = problem(key);
-    if (issue) { if (page !== key) openPage(key); announce(issue, 'bad'); return; }
+    if (issue) { if (page !== key) openPage(key); if (key === 'apps') renderApps(); announce(issue, 'bad'); return; }
   }
   busy = true; announce(t('جارٍ النشر…'));
   let result = [t('نُشر. يصل إلى الأجهزة خلال ثوانٍ.'), 'good'];
@@ -940,7 +947,8 @@ $('add-ad').addEventListener('click', () => {
   renderAds(); edited(); $('ad-list').lastElementChild.querySelector('textarea').focus();
 });
 $('add-app').addEventListener('click', () => {
-  docs.apps.draft.push(Object.fromEntries(APP_FIELDS.map(key => [key, ''])));
+  const app = Object.fromEntries(APP_FIELDS.map(key => [key, '']));
+  docs.apps.draft.push(app); opened.add(app);
   renderApps(); edited(); $('app-list').lastElementChild.querySelector('input').focus();
 });
 $('add-contact').addEventListener('click', () => {
