@@ -20,6 +20,13 @@
       "version": "",
       "description": "",
       "iconUrl": "https://raw.githubusercontent.com/Dali-jobrane/electro-sat-launcher/85d0f7f20bf45810ba143247bd6c629c766747f1/apps/icon-my3ob35x2.png"
+    },
+    {
+      "name": "TizenTube",
+      "apkUrl": "https://github.com/reisxd/TizenTubeCobalt/releases/latest/download/cobalt-arm.apk",
+      "version": "2.0.3",
+      "description": "",
+      "iconUrl": "https://raw.githubusercontent.com/Dali-jobrane/electro-sat-launcher/9434133fb059a8f4ee07cd899be7ca6382c6c5d1/apps/icon-my3omzfi3.png"
     }
   ]
 }
