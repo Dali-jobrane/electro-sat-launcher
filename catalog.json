@@ -3,30 +3,30 @@
     {
       "name": "wiPlay",
       "apkUrl": "https://wiplay.6464.site",
-      "version": "",
+      "version": "1.2.1-ProMax",
       "description": "",
       "iconUrl": "https://raw.githubusercontent.com/Dali-jobrane/electro-sat-launcher/f3388ee8096d7f364aedb86c8898a52f7115bad5/apps/icon-my3o8seu1.png"
     },
     {
       "name": "ES MAX",
       "apkUrl": "https://665544.to/",
-      "version": "",
+      "version": "1.0.7.1",
       "description": "",
       "iconUrl": "https://raw.githubusercontent.com/Dali-jobrane/electro-sat-launcher/85d0f7f20bf45810ba143247bd6c629c766747f1/apps/icon-my3ob35x2.png"
     },
     {
       "name": "TizenTube",
       "apkUrl": "https://github.com/reisxd/TizenTubeCobalt/releases/latest/download/cobalt-arm.apk",
-      "version": "",
-      "description": "",
+      "version": "2.0.3",
+      "description": "Experience TizenTube on other devices that are not Tizen.",
       "iconUrl": "https://raw.githubusercontent.com/Dali-jobrane/electro-sat-launcher/9434133fb059a8f4ee07cd899be7ca6382c6c5d1/apps/icon-my3omzfi3.png"
     },
     {
       "name": "ESPRO +",
       "apkUrl": "https://998877.in/",
-      "version": "",
+      "version": "1.9.2",
       "description": "",
-      "iconUrl": ""
+      "iconUrl": "https://raw.githubusercontent.com/Dali-jobrane/electro-sat-launcher/0c7ac546fdea094ce2a4d1bff9f2bce2e82ad7b2/apps/icon-my3osdd43.png"
     }
   ]
 }
