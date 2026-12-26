@@ -52,6 +52,7 @@ final class StorePage extends Page implements StoreEngine.Listener {
         button.setBackground(Ui.shape(Ui.RAISED, 23));
         button.setFocusable(true);
         button.setClickable(true);
+        button.setDefaultFocusHighlightEnabled(false);
         button.addView(Ui.icon(host, R.drawable.ic_code, Ui.SIGNAL), new LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
         params.setMarginStart(Ui.u(11));

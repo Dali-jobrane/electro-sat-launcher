@@ -24,6 +24,7 @@ final class CodePage extends Page implements StoreEngine.Listener {
     private final StoreEngine.Listener below;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::onProgress;
+    private final Runnable refocus = () -> { if (!isClosed() && view.findFocus() == null) focus(); };
 
     private String code = "";
     private TextView digits;
@@ -42,6 +43,8 @@ final class CodePage extends Page implements StoreEngine.Listener {
     private TextView badge;
     private TextView advice;
     private LinearLayout buttons;
+    private TextView firstButton;
+    private TextView secondButton;
     private String shownButtons = "";
 
     CodePage(ElectroSatActivity host, StoreEngine store, StoreEngine.Listener below) {
@@ -59,7 +62,7 @@ final class CodePage extends Page implements StoreEngine.Listener {
 
     @Override void onClosed() {
         closed = true;
-        handler.removeCallbacks(poll);
+        handler.removeCallbacksAndMessages(null);
         leaveApp();
         store.attach(below);
     }
@@ -86,6 +89,8 @@ final class CodePage extends Page implements StoreEngine.Listener {
         return key == KeyEvent.KEYCODE_DEL && type(DELETE);
     }
 
+    private boolean isClosed() { return closed || view == null; }
+
     private void leaveApp() {
         asked = false;
         refused = 0;
@@ -100,7 +105,7 @@ final class CodePage extends Page implements StoreEngine.Listener {
     }
 
     @Override void focus() {
-        View first = asked ? buttons.getChildAt(0) : body.findViewWithTag(code.isEmpty() ? 5 : GO);
+        View first = asked ? firstButton : body.findViewWithTag(code.isEmpty() ? 5 : GO);
         if (first == null || !first.requestFocus()) view.requestFocus();
     }
 
@@ -148,7 +153,7 @@ final class CodePage extends Page implements StoreEngine.Listener {
         row.addView(pad, new LinearLayout.LayoutParams(-2, -2));
         body.addView(row, new LinearLayout.LayoutParams(-1, -2));
         showDigits();
-        if (view != null) focus();
+        if (view != null) { focus(); keepFocus(); }
     }
 
     private View key(int value) {
@@ -156,6 +161,7 @@ final class CodePage extends Page implements StoreEngine.Listener {
         key.setTag(value);
         key.setFocusable(true);
         key.setClickable(true);
+        key.setDefaultFocusHighlightEnabled(false);
         key.setBackground(Ui.shape(value == GO ? Ui.SIGNAL : Ui.RAISED, 14));
         key.setOnFocusChangeListener((v, focused) -> press(v, focused, value == GO, 14));
         if (value == DELETE) {
@@ -235,6 +241,9 @@ final class CodePage extends Page implements StoreEngine.Listener {
         buttons.setClipChildren(false);
         LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(-2, Ui.u(52));
         buttonsParams.topMargin = Ui.u(20);
+        firstButton = button();
+        secondButton = button();
+        secondButton.setVisibility(View.GONE);
         column.addView(buttons, buttonsParams);
         body.addView(column, new LinearLayout.LayoutParams(-1, -2));
         shownButtons = "";
@@ -254,7 +263,7 @@ final class CodePage extends Page implements StoreEngine.Listener {
         handler.removeCallbacks(poll);
         if (closed) return;
         below.onProgress();
-        if (!asked || buttons == null) return;
+        if (!asked || firstButton == null) return;
         StoreEngine.State state = entry == null ? null : store.state(entry);
         if (state != null && state.error != 0 && !state.busy()) {
             refused(state.error == 1 ? R.string.err_storage : state.error == 3 ? R.string.code_offline : state.error == 4 ? R.string.code_no_app : R.string.code_failed);
@@ -336,33 +345,49 @@ final class CodePage extends Page implements StoreEngine.Listener {
         else { icon.clearColorFilter(); icon.setImageDrawable(art); }
     }
 
-    /** Built again only when the choice itself changes, so that the focus stays where it is. */
+    /** The same two buttons all the time: only their words change, so that the focus is never lost with one of them. */
     private void buttons(String kind, int first, Runnable onFirst, int second, Runnable onSecond) {
         if (kind.equals(shownButtons)) return;
         shownButtons = kind;
-        View old = buttons.getChildCount() == 0 ? null : buttons.getChildAt(0);
-        buttons.addView(button(first, onFirst, kind.equals("open")), 0);
-        if (second != 0) buttons.addView(button(second, onSecond, !kind.equals("open")), 1);
-        if (view != null) buttons.getChildAt(0).requestFocus(); // before the old ones go, so the focus is never lost
-        while (old != null && buttons.getChildCount() > (second == 0 ? 1 : 2)) buttons.removeViewAt(buttons.getChildCount() - 1);
+        boolean strong = kind.equals("open");
+        set(firstButton, first, onFirst, strong);
+        if (second != 0) set(secondButton, second, onSecond, !strong);
+        if (view != null) firstButton.requestFocus();
+        secondButton.setVisibility(second == 0 ? View.GONE : View.VISIBLE);
+        keepFocus();
     }
 
-    private View button(int text, Runnable action, boolean strong) {
-        TextView button = Ui.line(host, host.getString(text), 17, strong ? Ui.ON_SIGNAL : Ui.CREAM, true);
+    private void set(TextView button, int text, Runnable action, boolean strong) {
+        button.setText(text);
+        button.setTag(strong);
+        button.setTextColor(strong ? Ui.ON_SIGNAL : Ui.CREAM);
+        button.setBackground(Ui.shape(strong ? Ui.SIGNAL : Ui.RAISED, 26));
+        button.setOnClickListener(v -> action.run());
+        press(button, button.isFocused(), strong, 26);
+    }
+
+    private TextView button() {
+        TextView button = Ui.line(host, "", 17, Ui.CREAM, true);
         button.setGravity(Gravity.CENTER);
         button.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         button.setPadding(Ui.u(28), 0, Ui.u(28), 0);
         button.setMinWidth(Ui.u(150));
         button.setFocusable(true);
         button.setClickable(true);
-        button.setBackground(Ui.shape(strong ? Ui.SIGNAL : Ui.RAISED, 26));
-        button.setOnFocusChangeListener((v, focused) -> press(v, focused, strong, 26));
-        button.setOnClickListener(v -> action.run());
+        button.setDefaultFocusHighlightEnabled(false);
+        button.setOnFocusChangeListener((v, focused) -> press(v, focused, Boolean.TRUE.equals(v.getTag()), 26));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -1);
         params.setMarginStart(Ui.u(8));
         params.setMarginEnd(Ui.u(8));
-        button.setLayoutParams(params);
+        buttons.addView(button, params);
         return button;
+    }
+
+    /** Android may drop the focus while it lays out what has just been put on the screen. */
+    private void keepFocus() {
+        handler.removeCallbacks(refocus);
+        handler.postDelayed(refocus, 80L);
+        handler.postDelayed(refocus, 400L);
     }
 
     /** The usual ring, in cream on a yellow button, where yellow would not be seen. */
