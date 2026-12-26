@@ -1,13 +1,6 @@
 {
   "apps": [
     {
-      "name": "ESPRO +",
-      "apkUrl": "https://998877.in/",
-      "version": "",
-      "description": "",
-      "iconUrl": "https://raw.githubusercontent.com/Dali-jobrane/electro-sat-launcher/ffb9ba283e5cd4e5aaca809c50489d71fb86980d/apps/icon-my3ojg1u0.png"
-    },
-    {
       "name": "wiPlay",
       "apkUrl": "https://wiplay.6464.site",
       "version": "",
@@ -27,6 +20,13 @@
       "version": "",
       "description": "",
       "iconUrl": "https://raw.githubusercontent.com/Dali-jobrane/electro-sat-launcher/9434133fb059a8f4ee07cd899be7ca6382c6c5d1/apps/icon-my3omzfi3.png"
+    },
+    {
+      "name": "ESPRO +",
+      "apkUrl": "https://998877.in/",
+      "version": "",
+      "description": "",
+      "iconUrl": ""
     }
   ]
 }
