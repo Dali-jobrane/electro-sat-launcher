@@ -1,6 +1,7 @@
 'use strict';
 // The page of the dashboard. Everything goes through server/worker.js, which holds the GitHub token and
 // checks each request against the signed-in user's rights. Hiding a section here is only for tidiness.
+if (location.hostname === 'dali-jobrane.github.io') { location.replace('https://electro-sat-panel.pages.dev/'); throw new Error('The dashboard has moved'); }
 if (window.top !== window.self) { document.documentElement.remove(); throw new Error('Framing is not allowed'); }
 
 const OWNER = 'Dali-jobrane';

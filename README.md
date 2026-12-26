@@ -22,7 +22,7 @@ Publish each APK as a GitHub Release named `v` plus its version, with the asset 
 
 ## Dashboard
 
-`docs/` is the page (GitHub Pages, `gh-pages` branch). `server/worker.js` is its server: the Cloudflare Worker `electro-sat-dashboard` with the D1 database of the same name, bound as `DB`. Both are on free plans.
+https://electro-sat-panel.pages.dev is the dashboard. `docs/` is its page (GitHub Pages, `gh-pages` branch); the free Cloudflare Pages project `electro-sat-panel` holds only `server/panel.js`, uploaded as `_worker.js`, which passes that page on, so a new page needs no upload there. The old GitHub address sends people to the new one. `server/worker.js` is its server: the Cloudflare Worker `electro-sat-dashboard` with the D1 database of the same name, bound as `DB`. Both are on free plans.
 
 - The page never talks to GitHub. The Worker makes every change itself, through a private GitHub App that is installed on this repository only (**Contents: read and write**). The App's key never expires, so there is no token to renew. The owner makes the link once with **ربط دائم** in **المستخدمون**.
 - People sign in with a user name and password. The browser sends a PBKDF2 hash of the password and the Worker stores a salted hash of that. Six wrong tries stop that address for 15 minutes.

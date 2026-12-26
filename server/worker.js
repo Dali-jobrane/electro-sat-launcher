@@ -3,8 +3,9 @@
 // every request is checked here against what the owner allows them, so the page cannot be tricked into more.
 const OWNER = 'Dali-jobrane';
 const REPO = 'electro-sat-launcher';
-const PAGE = 'https://dali-jobrane.github.io';
-const DASHBOARD = PAGE + '/electro-sat-launcher/';
+const PAGE = 'https://electro-sat-panel.pages.dev';
+const OLD_PAGE = 'https://dali-jobrane.github.io';   // the address before it, which sends people to the new one
+const DASHBOARD = PAGE + '/';
 const FILES = {ads: 'announcements.json', apps: 'catalog.json', contact: 'contact.json'};
 const OWNER_FILES = ['contact'];   // no right opens these, so only the owner reaches them
 const RIGHTS = ['ads', 'apps', 'versions'];
@@ -482,7 +483,7 @@ async function route(request, env, url) {
 export default {
   async fetch(request, env) {
     const headers = {
-      'Access-Control-Allow-Origin': PAGE, 'Vary': 'Origin', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': request.headers.get('Origin') === OLD_PAGE ? OLD_PAGE : PAGE, 'Vary': 'Origin', 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8',
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'
     };
     const answer = (status, data) => new Response(JSON.stringify(data), {status, headers});
@@ -490,7 +491,7 @@ export default {
       return new Response(null, {status: 204, headers: {...headers, 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400'}});
     }
     const origin = request.headers.get('Origin');
-    if (origin && origin !== PAGE) return answer(403, {error: 'origin'});
+    if (origin && origin !== PAGE && origin !== OLD_PAGE) return answer(403, {error: 'origin'});
     try {
       await prepare(env.DB);
       const result = await route(request, env, new URL(request.url));
