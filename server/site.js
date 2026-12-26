@@ -6,20 +6,10 @@ const CONTACTS = 'https://raw.githubusercontent.com/Dali-jobrane/electro-sat-lau
 const APK = '/Electro-Sat.apk';
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8', 300], '/style.css': ['style.css', 'text/css; charset=utf-8', 86400], '/page.js': ['page.js', 'text/javascript; charset=utf-8', 86400],
+  '/demo.js': ['demo.js', 'text/javascript; charset=utf-8', 86400],
   '/logo.png': ['logo.png', 'image/png', 86400], '/share.png': ['share.png', 'image/png', 86400], '/icon-180.png': ['icon-180.png', 'image/png', 86400], '/icon-192.png': ['icon-192.png', 'image/png', 86400],
   '/readex-regular.woff': ['readex-regular.woff', 'font/woff', 604800], '/readex-bold.woff': ['readex-bold.woff', 'font/woff', 604800], '/ReadexPro-OFL.txt': ['ReadexPro-OFL.txt', 'text/plain; charset=utf-8', 604800]
 };
-// Until the page is published in its own folder, the earlier copy is used with its addresses changed.
-const OLD = 'https://dali-jobrane.github.io/electro-sat/';
-const CHANGES = [
-  ['connect-src https://raw.githubusercontent.com https://api.github.com;', "connect-src 'self';"], ['page.js?v=2', 'page.js?v=3'],
-  ['https://github.com/Dali-jobrane/electro-sat-launcher/releases/latest/download/Electro-Sat-Launcher.apk', '/app'],
-  ['https://raw.githubusercontent.com/Dali-jobrane/electro-sat-launcher/main/contact.json', '/contact.json'],
-  ['https://api.github.com/repos/Dali-jobrane/electro-sat-launcher/releases/latest', '/version.json'], ["String(data.tag_name).replace(/^v/, '')", 'String(data.version)'],
-  ["come from the launcher's project, so", 'come from the server, so'], [OLD, 'https://electro-sat.pages.dev/'],
-  ['5586220', '8261593'], ['<b>5</b><b>5</b><b>8</b><b>6</b><b>2</b><b>2</b><b>0</b>', '<b>8</b><b>2</b><b>6</b><b>1</b><b>5</b><b>9</b><b>3</b>'], ['page.js?v=3', 'page.js?v=4'],
-  ['dev/share.png', 'dev/icon-192.png'], ['content="1200"', 'content="192"'], ['content="630"', 'content="192"'], ['summary_large_image', 'summary']   // the old picture shows the old code
-];
 const SAFE = {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Strict-Transport-Security': 'max-age=31536000'};
 const reply = (body, status, headers) => new Response(body, {status, headers: {...SAFE, ...headers}});
 const json = (data, seconds) => reply(JSON.stringify(data), 200, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=' + seconds});
@@ -52,11 +42,7 @@ export default {
       }
       const known = Object.hasOwn(FILES, path) && FILES[path];
       if (known) {
-        let file = await get(SITE + known[0] + url.search, 60);
-        if (file.status === 404) {
-          file = await get(OLD + known[0] + url.search, 60);
-          if (file.ok && /^text/.test(known[1])) file = new Response(CHANGES.reduce((text, [from, to]) => text.replaceAll(from, to), await file.text()));
-        }
+        const file = await get(SITE + known[0] + url.search, 60);
         if (!file.ok) throw new Error(known[0] + ' ' + file.status);
         return reply(bare ? null : file.body, 200, {'Content-Type': known[1], 'Cache-Control': 'public, max-age=' + known[2]});
       }
