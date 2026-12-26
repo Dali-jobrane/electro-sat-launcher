@@ -1,10 +1,10 @@
 'use strict';
-// Finds an app's icon behind its download link and draws it as a small PNG.
+// Finds an app's name, version, description and icon behind its download link. The icon becomes a small PNG.
 // The server only passes on the bytes asked for (server/worker.js, "peek"); an APK is read here, piece by
 // piece, so that a file of 100 MB costs the phone a few hundred kilobytes.
 const AppIcon = (() => {
   const SIZE = 192, MAX_PART = 12 * 1024 * 1024;
-  const ATTR = {icon: 0x01010002, roundIcon: 0x0101052c, banner: 0x010103f2, drawable: 0x01010199, src: 0x01010119, color: 0x010101a5, startColor: 0x0101019d,
+  const ATTR = {label: 0x01010001, versionName: 0x0101021c, name: 0x01010003, icon: 0x01010002, roundIcon: 0x0101052c, banner: 0x010103f2, drawable: 0x01010199, src: 0x01010119, color: 0x010101a5, startColor: 0x0101019d,
     pathData: 0x01010405, fillColor: 0x01010404, strokeColor: 0x01010406, strokeWidth: 0x01010407, viewportWidth: 0x01010402, viewportHeight: 0x01010403,
     rotation: 0x01010326, scaleX: 0x01010324, scaleY: 0x01010325, pivotX: 0x010101b5, pivotY: 0x010101b6, translateX: 0x0101045a, translateY: 0x0101045b};
   const view = bytes => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -117,7 +117,7 @@ const AppIcon = (() => {
         const e = entries + offset, how = d.getUint16(e + 2, true), density = d.getUint16(p + 20 + 14, true);
         if (how & 1) continue;
         const compact = how & 8, kind = compact ? how >> 8 : bytes[e + d.getUint16(e, true) + 3], data = d.getUint32(compact ? e + 4 : e + d.getUint16(e, true) + 4, true);
-        found.push({density, kind, data, text: kind === 3 ? text(data) : ''});
+        found.push({density, local: d.getUint32(p + 20 + 8, true) !== 0, kind, data, text: kind === 3 ? text(data) : ''});
       }
       return found;
     };
@@ -203,10 +203,29 @@ const AppIcon = (() => {
   }
   const rank = density => density >= 0xfffe ? 1 : density;   // "any" and "none" say nothing about how sharp it is
 
-  async function fromApk(source) {
-    const zip = await openZip(source), manifest = readXml(await zip.file('AndroidManifest.xml')), values = readTable(await zip.file('resources.arsc')), layers = reader(zip, values);
+  // With "quick" only the version is read, for an app that has the rest already.
+  async function fromApk(source, quick) {
+    const zip = await openZip(source), manifest = readXml(await zip.file('AndroidManifest.xml'));
+    let table = null;
+    const values = async () => table || (table = readTable(await zip.file('resources.arsc')));
+    // A text may be written as it is or as a reference; the one for every language comes first.
+    const words = async (value, depth = 0) => {
+      if (!value || depth > 6) return '';
+      if (value.kind === 3) return value.text.replace(/\s+/g, ' ').trim();
+      if (value.kind !== 1 && value.kind !== 7) return value.kind === 16 ? String(value.data) : '';
+      const all = (await values())(value.data);
+      return words(all.find(v => !v.local) || all[0], depth + 1);
+    };
+    const attempt = async work => { try { return await work(); } catch (_) { return ''; } };
+    const version = (await attempt(() => words(manifest.attrs[ATTR.versionName]))).slice(0, 32);
+    if (quick) return {version, name: '', icon: ''};
     const app = manifest.children.find(node => node.name === 'application') || fail('no application');
     const main = app.children.filter(node => node.name === 'activity' || node.name === 'activity-alias');
+    let name = '';
+    for (const value of [app.attrs[ATTR.label], ...main.map(node => node.attrs[ATTR.label])]) name = name || (await attempt(() => words(value))).slice(0, 80);
+    return {version, name, icon: await attempt(async () => iconOf(app, main, reader(zip, await values())))};
+  }
+  async function iconOf(app, main, layers) {
     for (const value of [app.attrs[ATTR.icon], ...main.map(node => node.attrs[ATTR.icon]), app.attrs[ATTR.roundIcon], app.attrs[ATTR.banner], ...main.map(node => node.attrs[ATTR.banner])]) {
       if (value) try { return await draw(await layers(value)); } catch (_) { /* the next one may do */ }
     }
@@ -257,30 +276,56 @@ const AppIcon = (() => {
     return found.slice(0, 4);
   }
 
+  // What the page says about itself, unless it is only the site's standard sentence.
+  function aboutOf(page) {
+    const doc = new DOMParser().parseFromString(page, 'text/html');
+    for (const node of doc.querySelectorAll('meta[name="description" i], meta[property="og:description" i]')) {
+      let text = (node.getAttribute('content') || '').replace(/\s+/g, ' ').trim().replace(/ - [\w.-]+\/[\w.-]+$/, '');
+      if (text.length < 8 || /^(Contribute to |GitHub is where )/.test(text)) continue;
+      if (text.length > 160) text = text.slice(0, 159).replace(/\s+\S*$/, '') + '…';
+      return text;
+    }
+    return '';
+  }
+  // A file has no description, so the page it belongs to is asked: the project on GitHub, or the site's first page.
+  function homeOf(link) {
+    const url = new URL(link), [, owner, name] = url.pathname.split('/');
+    if (url.hostname === 'github.com') return owner && name ? `https://github.com/${owner}/${name}` : '';
+    return /(^|\.)(githubusercontent\.com|github\.io|drive\.google\.com|dropbox\.com|mediafire\.com|mega\.nz)$/.test(url.hostname) ? '' : url.origin + '/';
+  }
+
   // "peek(url, from, to, trail)" gives {bytes, url, total, trail}; "trail" carries the cookies from page to page.
-  async function find(link, peek) {
-    const queue = [{url: link, trail: ''}], seen = new Set(), pictures = [];
+  async function find(link, peek, quick) {
+    const queue = [{url: link, trail: ''}], seen = new Set(), pictures = [], info = {name: '', version: '', description: '', icon: ''};
+    const stop = error => { if (error.status === 401 || error.status === 429) throw error; };
     for (let asked = 0; queue.length && asked < 8;) {
       const step = queue.shift();
       if (seen.has(step.url)) continue;
       seen.add(step.url); asked++;
       let first;
-      try { first = await peek(step.url, 0, 400000, step.trail); } catch (error) { if (error.status === 401 || error.status === 429) throw error; continue; }
+      try { first = await peek(step.url, 0, 400000, step.trail); } catch (error) { stop(error); continue; }
       const b = first.bytes;
       if (b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4) {
         const source = {size: first.total, read: async (from, to) => to <= b.length ? b.slice(from, to) : (await peek(first.url, from, to, first.trail)).bytes};
-        try { if (first.total) return await fromApk(source); } catch (_) { /* its site may still have a picture */ }
+        try { if (first.total) Object.assign(info, await fromApk(source, quick)); } catch (error) { stop(error); }
         break;
       }
       const page = new TextDecoder().decode(b);
       if (!/<(html|head|body|script|meta|a)\b/i.test(page)) continue;
+      info.description = info.description || aboutOf(page);
       pictures.push(...picturesOf(page, first.url).map(url => ({url, trail: first.trail})));
       queue.unshift(...linksOf(page, first.url).map(url => ({url, trail: first.trail})));
     }
-    for (const {url, trail} of pictures.slice(0, 5)) {
-      try { return await picture((await peek(url, 0, 1000000, trail)).bytes); } catch (error) { if (error.status === 401 || error.status === 429) throw error; }
+    if (quick) return info;
+    const home = homeOf(link);
+    if (!info.description && home && !seen.has(home)) {
+      try { info.description = aboutOf(new TextDecoder().decode((await peek(home, 0, 400000, '')).bytes)); } catch (error) { stop(error); }
     }
-    return fail('nothing found');
+    for (const {url, trail} of pictures.slice(0, 5)) {
+      if (info.icon) break;
+      try { info.icon = await picture((await peek(url, 0, 1000000, trail)).bytes); } catch (error) { stop(error); }
+    }
+    return info;
   }
   function picture(bytes) {
     const type = pictureType(bytes);

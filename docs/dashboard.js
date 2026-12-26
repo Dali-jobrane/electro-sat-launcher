@@ -279,7 +279,7 @@ function openPage(key) {
   document.querySelector('.desk').classList.toggle('solo', !FILES[key]);
   $('tv-home').hidden = key !== 'ads'; $('tv-store').hidden = key !== 'apps'; $('tv-contact').hidden = key !== 'contact';
   if (key === 'versions') loadVersions();
-  if (key === 'apps') lookForIcons();
+  if (key === 'apps') lookUpAll();
   if (key === 'users') loadUsers();
   refresh(); restartPreview();
 }
@@ -379,38 +379,56 @@ function renderAds() {
   }));
   if (!draft.items.length) list.append(el('p', {className: 'empty', textContent: t('لا توجد إعلانات. أضف أول إعلان ليظهر الشريط.')}));
 }
-/* ---------- app icons: found behind the link by themselves, or a picture from this device ---------- */
+/* ---------- what an app says about itself: name, version, description and icon, found behind its link (icons.js) ---------- */
 // Until "publish", a new icon is kept in the draft as a picture and nothing is written anywhere.
 const isPicture = value => value.startsWith('data:image/png;base64,');
-const iconFor = new Map();        // link → a picture, '' when there is none, or null while looking
+const facts = new Map();          // link → what was found, or null while looking
+const checked = new Set();        // links whose version was read again since the page was opened
+const filled = new WeakMap();     // app → the texts that were written by themselves
 const ownPicture = new WeakSet(); // apps whose picture was chosen by hand
 const redraw = new WeakMap();
-let iconQueue = Promise.resolve();
+let factQueue = Promise.resolve();
+const linkOf = app => directLink(app.apkUrl.trim());
 // An icon that came from the link follows the link; one that a person chose stays.
 const mayReplace = app => !app.iconUrl || (!ownPicture.has(app) && (isPicture(app.iconUrl) || /\/apps\/icon-\w+\.png$/.test(app.iconUrl)));
-function lookForIcon(app, changed) {
-  const link = directLink(app.apkUrl.trim());
-  if (!link || linkProblem(link) || !mayReplace(app) || (app.iconUrl && !changed)) return;
+// "fresh" is true when the link was just changed. What a person wrote is kept, except the version: it must be
+// the one inside the file, or televisions would be offered an update that is not there.
+function fillIn(app, found, fresh) {
+  const mine = filled.get(app) || {}, before = JSON.stringify(app), first = fresh || !app.version;
+  if (found.version || (fresh && app.version === mine.version)) app.version = mine.version = found.version;
+  for (const key of ['name', 'description']) {
+    if (first && (!app[key].trim() || app[key] === mine[key]) && (found[key] || fresh)) app[key] = mine[key] = found[key];
+  }
+  if (mayReplace(app) && (fresh ? app.iconUrl !== found.icon : !app.iconUrl && found.icon)) app.iconUrl = found.icon;
+  filled.set(app, mine);
+  if (JSON.stringify(app) !== before) edited();
+}
+function lookUp(app, fresh) {
+  const link = linkOf(app);
+  if (!link || linkProblem(link)) return;
+  const quick = !fresh && !!app.version && !!app.iconUrl;
+  if (quick && checked.has(link)) return;
+  checked.add(link);
   // The list may have been read again in the meantime, so the app is looked up by its link.
-  const use = () => {
-    const picture = iconFor.get(link);
+  const use = found => {
     for (const one of docs.apps ? docs.apps.draft : []) {
-      if (directLink(one.apkUrl.trim()) !== link) continue;
-      if (picture && mayReplace(one) && one.iconUrl !== picture && (!one.iconUrl || one === app)) { one.iconUrl = picture; edited(); }
-      else if (picture === '' && one === app && changed && one.iconUrl) { one.iconUrl = ''; edited(); }
+      if (linkOf(one) !== link) continue;
+      if (found && (one === app || !one.version)) fillIn(one, found, fresh && one === app);
       redraw.get(one)?.();
     }
   };
-  if (iconFor.has(link)) { use(); return; }
-  iconFor.set(link, null);
-  redraw.get(app)?.();
-  iconQueue = iconQueue.then(async () => {
-    try { iconFor.set(link, await AppIcon.find(link, peek)); }
-    catch (error) { if (error.status === 401) iconFor.delete(link); else iconFor.set(link, ''); }
-    use();
+  if (!quick && facts.has(link)) { use(facts.get(link)); return; }
+  if (!quick) { facts.set(link, null); redraw.get(app)?.(); }
+  factQueue = factQueue.then(async () => {
+    let found = null;
+    try { found = await AppIcon.find(link, peek, quick); } catch (_) { checked.delete(link); }
+    if (!quick) { if (found) facts.set(link, found); else facts.delete(link); }
+    // A later version replaces the draft's list, but the app in it is the same one.
+    if (found && docs.apps && !docs.apps.draft.includes(app)) { const now = docs.apps.draft.find(one => linkOf(one) === link); if (now) fillIn(now, found, false); }
+    use(found);
   });
 }
-const lookForIcons = () => { if (docs.apps) for (const app of docs.apps.draft) lookForIcon(app, false); };
+const lookUpAll = () => { if (docs.apps) for (const app of docs.apps.draft) lookUp(app, false); };
 let pictureFor = null;
 function pickPicture(app) { pictureFor = app; $('picture').value = ''; $('picture').click(); }
 $('picture').addEventListener('change', async () => {
@@ -444,6 +462,7 @@ function renderApps() {
     const open = el('a', {textContent: t('جرّب الرابط'), target: '_blank', rel: 'noopener noreferrer'});
     const note = el('small', {className: 'icon-note'}), change = el('button', {type: 'button', className: 'outline', onclick: () => pickPicture(app)});
     let icon = appIcon(app), timer = 0;
+    const inputs = {};
     const mark = () => {
       title.textContent = app.name.trim() || t('تطبيق بلا اسم');
       const issue = app.apkUrl.trim() ? linkProblem(app.apkUrl) : '';
@@ -451,16 +470,17 @@ function renderApps() {
       open.hidden = !app.apkUrl.trim() || !!issue;
       if (!open.hidden) open.href = app.apkUrl.trim();
       const next = appIcon(app); icon.replaceWith(next); icon = next;
-      const found = iconFor.get(directLink(app.apkUrl.trim()));
-      note.textContent = isPicture(app.iconUrl) ? t('الأيقونة جاهزة. اضغط «نشر» لتظهر على التلفاز.') : app.iconUrl ? '' : found === null ? t('جارٍ جلب الأيقونة…') : found === '' ? t('لم أجد أيقونة وراء هذا الرابط. اختر صورة من جهازك.') : '';
+      for (const [key, input] of Object.entries(inputs)) if (input.value !== app[key]) input.value = app[key];
+      const link = linkOf(app), found = facts.get(link);
+      note.textContent = isPicture(app.iconUrl) ? t('المعلومات جاهزة. اضغط «نشر» لتظهر على التلفاز.') : found === null ? t('جارٍ جلب معلومات التطبيق…') : app.iconUrl ? '' : found ? t('لم أجد أيقونة وراء هذا الرابط. اختر صورة من جهازك.') : '';
       note.hidden = !note.textContent;
       change.textContent = app.iconUrl ? t('غيّر الأيقونة') : t('اختر صورة للأيقونة');
     };
     redraw.set(app, mark);
-    const text = (name, key, props = {}, ...extra) => el('label', {}, name, bind(el('input', props), app, key, mark), ...extra);
+    const text = (name, key, props = {}, ...extra) => el('label', {}, name, inputs[key] = bind(el('input', props), app, key, mark), ...extra);
     const upload = el('button', {type: 'button', className: 'outline', textContent: t('ارفع APK من هذا الجهاز'), onclick: () => pickFile(app)});
     const link = text(t('رابط التنزيل'), 'apkUrl', {dir: 'ltr', type: 'url', placeholder: 'https://'}, warning);
-    link.querySelector('input').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => lookForIcon(app, true), 900); });
+    link.querySelector('input').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => lookUp(app, true), 900); });
     const address = el('input', {dir: 'ltr', type: 'url', placeholder: 'https://', value: isPicture(app.iconUrl) ? '' : app.iconUrl});
     address.addEventListener('input', () => { app.iconUrl = address.value; if (address.value) ownPicture.add(app); else ownPicture.delete(app); mark(); edited(); });
     const card = el('article', {},
@@ -471,7 +491,7 @@ function renderApps() {
       el('div', {className: 'link-tools row'}, upload, change, open),
       el('details', {open: !!(app.version || app.description)}, el('summary', {textContent: t('الإصدار والوصف والأيقونة')}),
         el('div', {className: 'fields'},
-          text(t('الإصدار'), 'version', {maxLength: 32, dir: 'ltr', placeholder: '1.0.0'}, el('small', {textContent: t('زده عند رفع نسخة أحدث ليظهر زر التحديث على الأجهزة.')})),
+          text(t('الإصدار'), 'version', {maxLength: 32, dir: 'ltr', placeholder: '1.0.0'}, el('small', {textContent: t('يُقرأ وحده من التطبيق، وعند تغيّره يظهر زر التحديث على الأجهزة.')})),
           text(t('وصف قصير'), 'description', {maxLength: 160, dir: 'auto'}),
           field(t('رابط الأيقونة'), address, el('small', {textContent: t('اختياري. تُجلب الأيقونة وحدها من رابط التنزيل.')})))));
     mark();
@@ -542,8 +562,12 @@ $('file').addEventListener('change', async () => {
     // A new name each time: the old file is never served from a cache.
     const name = `${base}-${Date.now().toString(36)}.apk`;
     app.apkUrl = (await server('POST', '/upload/' + name, await fileBase64(file))).url;
+    let found = {name: '', version: '', description: '', icon: ''};
+    try { found = {...found, ...await AppIcon.fromFile(file)}; } catch (_) { /* the file is uploaded all the same */ }
+    // The description stays: this is most often a newer file of the same app.
+    facts.set(app.apkUrl, found); checked.add(app.apkUrl);
+    fillIn(app, {...found, description: app.description}, true);
     if (!app.name.trim()) app.name = base;
-    if (mayReplace(app)) try { app.iconUrl = await AppIcon.fromFile(file); } catch (_) { iconFor.set(app.apkUrl, ''); }
     result = [t('رُفع الملف ووُضع رابطه. اضغط «نشر» ليظهر في المتجر.'), ''];
   } catch (error) { result = [error.message === 'apk' ? t('هذا الملف ليس تطبيق أندرويد (APK).') : explain(error), 'bad']; }
   busy = false; if (docs.apps) renderApps(); restartPreview(); announce(...result);
@@ -898,7 +922,7 @@ $('publish').addEventListener('click', async () => {
 async function reloadAll() {
   busy = true; announce(t('جارٍ التحميل…'));
   let failure = '';
-  try { for (const key of Object.keys(FILES)) if (allowed(key)) await load(key); lastLoad = Date.now(); render(); if (page === 'apps') lookForIcons(); } catch (error) { failure = explain(error); }
+  try { for (const key of Object.keys(FILES)) if (allowed(key)) await load(key); lastLoad = Date.now(); render(); if (page === 'apps') lookUpAll(); } catch (error) { failure = explain(error); }
   busy = false; announce(failure, 'bad');
 }
 $('discard').addEventListener('click', () => {
