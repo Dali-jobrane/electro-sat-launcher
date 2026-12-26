@@ -30,6 +30,7 @@ abstract class Page extends Layer {
         LinearLayout head = new LinearLayout(host);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setClipChildren(false); // the focus ring reaches a little over the edge of a control
+        head.setClipToPadding(false);
         head.setPadding(Ui.u(Ui.MARGIN), Ui.u(26), Ui.u(Ui.MARGIN), Ui.u(6));
         LinearLayout copy = new LinearLayout(host);
         copy.setOrientation(LinearLayout.VERTICAL);
