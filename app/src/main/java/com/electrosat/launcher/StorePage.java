@@ -39,8 +39,26 @@ final class StorePage extends Page implements StoreEngine.Listener {
 
     @Override View build() {
         View built = super.build();
+        corner.addView(codeButton(), new LinearLayout.LayoutParams(-2, Ui.u(46)));
         store.attach(this);
         return built;
+    }
+
+    /** For people who were given a code of the Downloader app; its name is on the button so that they know it. */
+    private View codeButton() {
+        LinearLayout button = new LinearLayout(host);
+        button.setGravity(Gravity.CENTER_VERTICAL);
+        button.setPadding(Ui.u(18), 0, Ui.u(22), 0);
+        button.setBackground(Ui.shape(Ui.RAISED, 23));
+        button.setFocusable(true);
+        button.setClickable(true);
+        button.addView(Ui.icon(host, R.drawable.ic_code, Ui.SIGNAL), new LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.setMarginStart(Ui.u(11));
+        button.addView(Ui.line(host, host.getString(R.string.code_button), 17, Ui.CREAM, true), params);
+        button.setOnFocusChangeListener((v, focused) -> Ui.focus(v, focused, 23, 1.04f));
+        button.setOnClickListener(v -> host.openCode(this));
+        return button;
     }
 
     @Override void onClosed() {

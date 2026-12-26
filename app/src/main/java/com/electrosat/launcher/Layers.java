@@ -46,6 +46,7 @@ final class Layers extends FrameLayout {
 
     boolean back() {
         if (stack.isEmpty()) return false;
+        if (top().onBack()) return true;
         Layer closed = stack.remove(stack.size() - 1);
         settle();
         if (stack.isEmpty()) {

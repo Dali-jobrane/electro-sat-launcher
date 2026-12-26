@@ -142,6 +142,7 @@ public final class ElectroSatActivity extends Activity {
             }
             return true;
         }
+        if (event.getAction() == KeyEvent.ACTION_DOWN && layers != null && layers.top() != null && layers.top().onKey(code)) return true;
         if (code == KeyEvent.KEYCODE_MENU && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
             View focused = getCurrentFocus();
             if (focused != null && focused.performLongClick()) return true;
@@ -166,6 +167,8 @@ public final class ElectroSatActivity extends Activity {
     void pickFavorite() { layers.open(new AppsPage(this, AppsPage.Purpose.FAVORITE)); }
 
     void openStore() { layers.open(new StorePage(this, store)); }
+
+    void openCode(StorePage from) { layers.open(new CodePage(this, store, from)); }
 
     void openSettings() { layers.open(new SettingsPage(this, false)); }
 

@@ -86,4 +86,25 @@
     <string name="ethernet">الكابل متصل</string>
     <string name="offline">لا يوجد إنترنت</string>
     <string name="usb">قرص USB متصل</string>
+    <string name="code_button">كود Downloader</string>
+    <string name="code_title">أدخل كود Downloader</string>
+    <string name="code_info">نفس الكود الذي تكتبه في تطبيق Downloader</string>
+    <string name="code_help">اكتب الأرقام ثم اختر «تنزيل».\nأزرار الأرقام في الريموت تعمل أيضًا.</string>
+    <string name="code_go">تنزيل</string>
+    <string name="code_delete">مسح</string>
+    <string name="code_named">الكود %1$s</string>
+    <string name="code_searching">جارٍ البحث عن الكود…</string>
+    <string name="code_loading">جارٍ التنزيل</string>
+    <string name="code_from">من %1$s</string>
+    <string name="code_outside">هذا التطبيق ليس من متجر إلكتروسات</string>
+    <string name="code_trust">ثبّته فقط إذا كنت تثق بمن أعطاك الكود.</string>
+    <string name="code_back">رجوع</string>
+    <string name="code_cancel">إلغاء</string>
+    <string name="code_other">كود آخر</string>
+    <string name="code_change">غيّر الكود</string>
+    <string name="code_again">أعد المحاولة</string>
+    <string name="code_unknown">هذا الكود غير موجود. تأكد من الأرقام.</string>
+    <string name="code_offline">لا يوجد اتصال بالإنترنت</string>
+    <string name="code_no_app">لم أجد تطبيقًا وراء هذا الكود</string>
+    <string name="code_failed">تعذر تنزيل التطبيق وراء هذا الكود</string>
 </resources>

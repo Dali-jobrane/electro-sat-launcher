@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.Drawable;
 import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Environment;
@@ -26,6 +27,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,6 +51,17 @@ final class StoreEngine {
         boolean busy() { return status == Status.FINDING || status == Status.DOWNLOADING || status == Status.WAITING || status == Status.CHECKING; }
     }
 
+    /** What a downloaded file says about itself. */
+    static final class Found {
+        String label = "";
+        String version = "";
+        Drawable icon;
+    }
+
+    interface LookUp { void onResult(AppCatalog.Entry entry, int problem); }
+
+    /** Apps from a Downloader code are kept under this name, and only while their page is open. */
+    private static final String CODE = "code:";
     private static final String PREF_CATALOG = "store_catalog_json";
     private static final String PREF_STATE = "store_state_json";
     private static final int MAX_ICON_BYTES = 2 * 1024 * 1024;
@@ -68,6 +81,7 @@ final class StoreEngine {
     private final Map<String, Object> searching = new HashMap<>();
     private final Runnable fetch = this::fetch;
 
+    private final Map<String, Found> found = new HashMap<>();
     private List<AppCatalog.Entry> entries = new ArrayList<>();
     /** Per app name: the package and version last installed, plus a download in progress. */
     private JSONObject saved;
@@ -86,6 +100,7 @@ final class StoreEngine {
         downloads = (DownloadManager) host.getSystemService(Context.DOWNLOAD_SERVICE);
         try { saved = new JSONObject(prefs.getString(PREF_STATE, "{}")); }
         catch (JSONException e) { saved = new JSONObject(); }
+        clearCodes();
         String catalog = prefs.getString(PREF_CATALOG, null);
         if (catalog != null) try {
             entries = AppCatalog.parse(catalog);
@@ -130,6 +145,53 @@ final class StoreEngine {
     boolean isLoaded() { return shownCatalog != null; }
 
     boolean isUnreachable() { return failed; }
+
+    /* ---------- an app from a Downloader code ---------- */
+
+    /** Problems: 2 the answer was not understood, 3 no internet, 5 no such code. */
+    void lookUp(String code, LookUp listener) {
+        if (links.isShutdown()) return;
+        links.execute(() -> {
+            AppCatalog.Entry entry = null;
+            int problem = 0;
+            try {
+                String address = DownloaderCode.destination(code);
+                if (address == null) problem = 5;
+                else {
+                    // Only https is opened, so that nobody on the way can swap the file.
+                    if (address.regionMatches(true, 0, "http://", 0, 7)) address = "https://" + address.substring(7);
+                    String site = new URL(address).getHost().replaceFirst("^www\\.", "");
+                    if (!address.regionMatches(true, 0, "https://", 0, 8) || site.isEmpty()) problem = 2;
+                    else entry = new AppCatalog.Entry(CODE + code, "", site, address, "");
+                }
+            } catch (IOException | RuntimeException e) { problem = online() ? 2 : 3; }
+            final AppCatalog.Entry result = entry;
+            final int reason = problem;
+            handler.post(() -> listener.onResult(result, reason));
+        });
+    }
+
+    Found found(AppCatalog.Entry entry) { return found.get(entry.name); }
+
+    /** Forgets an app from a code, with its file. What was installed stays installed. */
+    void drop(AppCatalog.Entry entry) {
+        if (pageApp != null && pageApp.name.equals(entry.name)) closePage();
+        searching.remove(entry.name);
+        forget(entry, true);
+        saved.remove(entry.name);
+        found.remove(entry.name);
+        prefs.edit().putString(PREF_STATE, saved.toString()).apply();
+    }
+
+    /** Left behind when the launcher was closed in the middle. */
+    private void clearCodes() {
+        List<String> old = new ArrayList<>();
+        for (Iterator<String> names = saved.keys(); names.hasNext(); ) {
+            String name = names.next();
+            if (name.startsWith(CODE)) old.add(name);
+        }
+        for (String name : old) drop(new AppCatalog.Entry(name, "", "", "", ""));
+    }
 
     /* ---------- the list ---------- */
 
@@ -294,7 +356,7 @@ final class StoreEngine {
         final Object attempt = new Object();
         searching.put(entry.name, attempt);
         put(entry, "problem", null);
-        installWhenReady = entry.name;
+        if (!entry.name.startsWith(CODE)) installWhenReady = entry.name; // the app behind a code is shown first
         changed();
         links.execute(() -> {
             LinkResolver.Result found = null;
@@ -349,7 +411,7 @@ final class StoreEngine {
         try {
             String file = "store-" + System.currentTimeMillis() + ".apk";
             DownloadManager.Request request = new DownloadManager.Request(Uri.parse(source.url))
-                    .setTitle(entry.name)
+                    .setTitle(entry.name.startsWith(CODE) ? entry.description : entry.name)
                     .setMimeType("application/vnd.android.package-archive")
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                     .setDestinationInExternalFilesDir(host, Environment.DIRECTORY_DOWNLOADS, file);
@@ -373,9 +435,11 @@ final class StoreEngine {
             PackageInfo read = null;
             try { read = host.getPackageManager().getPackageArchiveInfo(file.getPath(), 0); } catch (RuntimeException ignored) { }
             final PackageInfo result = read;
+            final Found about = read == null || !entry.name.startsWith(CODE) ? null : describe(read, file);
             handler.post(() -> {
                 checking.remove(entry.name);
                 if (info(entry).optLong("id", -1L) != id) return;
+                if (about != null) found.put(entry.name, about);
                 if (result == null) {
                     forget(entry, true);
                     put(entry, "problem", 4);
@@ -389,6 +453,20 @@ final class StoreEngine {
                         && info(entry).optLong("id", -1L) == id) install(entry);
             });
         });
+    }
+
+    private Found describe(PackageInfo app, File file) {
+        Found about = new Found();
+        if (app.versionName != null) about.version = app.versionName.length() > 24 ? app.versionName.substring(0, 24) : app.versionName;
+        if (app.applicationInfo == null) return about;
+        app.applicationInfo.sourceDir = file.getPath();
+        app.applicationInfo.publicSourceDir = file.getPath();
+        try {
+            String label = app.applicationInfo.loadLabel(host.getPackageManager()).toString().replaceAll("\\s+", " ").trim();
+            about.label = label.length() > 60 ? label.substring(0, 60) : label;
+        } catch (RuntimeException ignored) { }
+        try { about.icon = app.applicationInfo.loadIcon(host.getPackageManager()); } catch (RuntimeException ignored) { }
+        return about;
     }
 
     private void install(AppCatalog.Entry entry) {

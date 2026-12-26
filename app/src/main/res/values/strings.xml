@@ -87,4 +87,25 @@
     <string name="ethernet">Cable connected</string>
     <string name="offline">No internet</string>
     <string name="usb">USB drive connected</string>
+    <string name="code_button">Downloader code</string>
+    <string name="code_title">Enter a Downloader code</string>
+    <string name="code_info">The same code you would type in the Downloader app</string>
+    <string name="code_help">Type the digits, then choose Load.\nThe number keys on your remote work too.</string>
+    <string name="code_go">Load</string>
+    <string name="code_delete">Delete</string>
+    <string name="code_named">Code %1$s</string>
+    <string name="code_searching">Looking up the code…</string>
+    <string name="code_loading">Downloading</string>
+    <string name="code_from">from %1$s</string>
+    <string name="code_outside">This app is not from the Electro-Sat store</string>
+    <string name="code_trust">Install it only if you trust whoever gave you the code.</string>
+    <string name="code_back">Back</string>
+    <string name="code_cancel">Cancel</string>
+    <string name="code_other">Another code</string>
+    <string name="code_change">Change the code</string>
+    <string name="code_again">Try again</string>
+    <string name="code_unknown">This code doesn’t exist. Check the digits.</string>
+    <string name="code_offline">No internet connection</string>
+    <string name="code_no_app">No app was found behind this code</string>
+    <string name="code_failed">The app behind this code couldn’t be downloaded</string>
 </resources>

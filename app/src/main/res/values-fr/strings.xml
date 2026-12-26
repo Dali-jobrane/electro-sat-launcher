@@ -86,4 +86,25 @@
     <string name="ethernet">Câble connecté</string>
     <string name="offline">Pas d’Internet</string>
     <string name="usb">Clé USB connectée</string>
+    <string name="code_button">Code Downloader</string>
+    <string name="code_title">Entrez un code Downloader</string>
+    <string name="code_info">Le même code que dans l’application Downloader</string>
+    <string name="code_help">Tapez les chiffres, puis choisissez « Charger ».\nLes touches numériques de la télécommande fonctionnent aussi.</string>
+    <string name="code_go">Charger</string>
+    <string name="code_delete">Effacer</string>
+    <string name="code_named">Code %1$s</string>
+    <string name="code_searching">Recherche du code…</string>
+    <string name="code_loading">Téléchargement</string>
+    <string name="code_from">depuis %1$s</string>
+    <string name="code_outside">Cette app ne vient pas de la boutique Electro-Sat</string>
+    <string name="code_trust">Installez-la seulement si vous faites confiance à la personne qui vous a donné le code.</string>
+    <string name="code_back">Retour</string>
+    <string name="code_cancel">Annuler</string>
+    <string name="code_other">Autre code</string>
+    <string name="code_change">Changer le code</string>
+    <string name="code_again">Réessayer</string>
+    <string name="code_unknown">Ce code n’existe pas. Vérifiez les chiffres.</string>
+    <string name="code_offline">Pas de connexion Internet</string>
+    <string name="code_no_app">Aucune app trouvée derrière ce code</string>
+    <string name="code_failed">L’app derrière ce code n’a pas pu être téléchargée</string>
 </resources>

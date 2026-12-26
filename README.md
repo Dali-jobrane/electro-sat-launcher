@@ -11,6 +11,7 @@ Build with `gradlew.bat assembleRelease`. The APK is written to `app/build/outpu
 - `Home` is the home screen, `Stage` its background. `Layers` stacks full pages (`AppsPage`, `StorePage`, `SettingsPage`, `ContactPage`) and side sheets (`Sheet`) over it.
 - `AppLibrary` reads the installed apps and keeps the favourites. `QUERY_ALL_PACKAGES` is needed to list them all.
 - `StoreEngine`, `LinkResolver` and `PageDownload` take an app from a link to installed. `LiveRepo` reads the dashboard's files within seconds.
+- `CodePage`, opened from the store, installs an app from a code of the Downloader app. `DownloaderCode` reads the code's destination from the public information page of the AFTVnews URL Shortener; if that page changes, only this class needs work. Nothing from a code is installed before the app's name and site have been shown.
 - While another launcher is the default, the home screen offers **Set as home screen**, and asks once in a side panel. `becomeHome` uses Android's own dialog on Android 10 and later and the settings before that; a TV that has neither is told so once and the button goes away.
 - `Updater` looks for a new release twice a day and shows it on the home screen. It installs only when asked.
 - All words are in `res/values`, `res/values-ar` and `res/values-fr`. Add each new one to all three.

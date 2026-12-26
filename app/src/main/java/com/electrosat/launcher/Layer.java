@@ -18,6 +18,12 @@ abstract class Layer {
     /** Gives the focus to the layer's first choice. */
     abstract void focus();
 
+    /** True when the layer went back a step by itself and stays open. */
+    boolean onBack() { return false; }
+
+    /** A key of the remote before anything else sees it; true when it was used. */
+    boolean onKey(int key) { return false; }
+
     void onResume() { }
 
     void onPause() { }
