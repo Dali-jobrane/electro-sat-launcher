@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https: data:; manifest-src 'self'; connect-src https://electro-sat-dashboard.asg-estca.workers.dev; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b1220">
+  <title>Electro-Sat | لوحة التحكم</title>
+  <meta name="application-name" content="Electro-Sat">
+  <meta name="apple-mobile-web-app-title" content="Electro-Sat">
+  <link rel="manifest" href="app.webmanifest?v=8">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=8">
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=8">
+  <link rel="stylesheet" href="style.css?v=14">
+  <script src="lang.js?v=14" defer></script>
+  <script src="icons.js?v=14" defer></script>
+  <script src="dashboard.js?v=14" defer></script>
+</head>
+<body>
+  <noscript>فعّل JavaScript لاستخدام اللوحة.</noscript>
+
+  <main id="gate" class="gate" hidden>
+    <img class="logo" src="logo.png" alt="Electro-Sat">
+    <form id="login" hidden>
+      <h1>لوحة التحكم</h1>
+      <label>اسم المستخدم<input id="user" type="text" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label>كلمة السر<input id="password" type="password" dir="ltr" autocomplete="current-password" required></label>
+      <button type="button" class="link" id="reveal" aria-pressed="false">إظهار كلمة السر</button>
+      <button class="primary" type="submit">دخول</button>
+    </form>
+    <form id="setup" hidden>
+      <h1>استعادة اللوحة</h1>
+      <p>أثبت أنك صاحب الحساب <b dir="ltr">Dali-jobrane</b> برمز مؤقت من GitHub، ثم اختر كلمة سر جديدة. لا يتغيّر المستخدمون.</p>
+      <ol>
+        <li><a id="token-link" target="_blank" rel="noopener noreferrer">افتح صفحة الرمز في GitHub</a>.</li>
+        <li>تحت <b dir="ltr">Repository access</b> اختر <b dir="ltr">Only select repositories</b> ثم <b dir="ltr">electro-sat-launcher</b> وحده.</li>
+        <li>اضغط <b dir="ltr">Generate token</b> وانسخ الرمز والصقه هنا.</li>
+      </ol>
+      <label>الرمز المؤقت<input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required></label>
+      <div id="setup-account">
+        <label>اسم المستخدم<input id="setup-user" type="text" dir="auto" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40"></label>
+        <label>كلمة سر جديدة<input id="setup-pass" type="password" dir="ltr" autocomplete="new-password"></label>
+      </div>
+      <button class="primary" type="submit">استعادة اللوحة</button>
+    </form>
+    <p id="gate-status" class="status" role="status"></p>
+    <button class="link" type="button" id="relink" hidden>نسيت كلمة السر؟</button>
+    <select class="language" aria-label="اللغة"><option value="auto">تلقائي</option><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
+  </main>
+
+  <div id="app" hidden>
+    <header class="top">
+      <img class="logo" src="logo.png" alt="Electro-Sat">
+      <nav aria-label="الأقسام">
+        <button type="button" data-page="ads" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 15h18M6 17h6"/></svg>الشريط</button>
+        <button type="button" data-page="apps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M4 20h16"/></svg>المتجر</button>
+        <button type="button" data-page="contact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1.1-3.6a8 8 0 1 1 2.9 2.7z"/></svg>التواصل</button>
+        <button type="button" data-page="versions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg>النسخ</button>
+        <button type="button" data-page="users"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20a7 7 0 0 1 14 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.5A7 7 0 0 1 22 20"/></svg>المستخدمون</button>
+        <button type="button" data-page="account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/></svg>الحساب</button>
+      </nav>
+      <select class="language" aria-label="اللغة"><option value="auto">تلقائي</option><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
+      <button type="button" class="quiet" id="lock">خروج</button>
+    </header>
+
+    <div class="desk">
+      <aside id="preview" aria-label="معاينة شاشة التلفاز">
+        <div id="tv" class="tv">
+          <div id="tv-home" class="screen home">
+            <div class="tv-top"><img src="logo.png" alt=""><span class="tv-clock" dir="ltr"></span></div>
+            <p class="tv-title">تلفازك</p>
+            <div class="tv-row"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="tv-pills"><i></i><i></i><i></i><i></i></div>
+            <div id="bar" class="bar"><div id="strip" class="strip"></div></div>
+          </div>
+          <div id="tv-store" class="screen store" hidden>
+            <p class="tv-heading">متجر التطبيقات</p>
+            <div id="tv-apps" class="tv-apps"></div>
+          </div>
+          <div id="tv-contact" class="screen store" hidden>
+            <p class="tv-heading">تواصل معنا</p>
+            <div id="tv-code" class="tv-code" aria-hidden="true">QR</div>
+            <div id="tv-contacts" class="tv-contacts"></div>
+          </div>
+        </div>
+        <p id="tv-note" class="note"></p>
+      </aside>
+
+      <main id="ads" class="page">
+        <label class="switch master"><span><b>شريط الإعلانات</b><small id="active-note"></small></span><input id="active" type="checkbox"></label>
+        <div class="fields">
+          <fieldset id="size"><legend>حجم الشريط</legend></fieldset>
+          <fieldset id="speed"><legend>سرعة الحركة</legend></fieldset>
+        </div>
+        <div class="head"><h2>الإعلانات</h2><button type="button" class="quiet" data-history="ads">السجل</button><button type="button" class="outline" id="add-ad">إعلان جديد</button></div>
+        <div id="ad-list" class="list"></div>
+      </main>
+
+      <main id="apps" class="page" hidden>
+        <div class="head"><h2>تطبيقات المتجر</h2><button type="button" class="quiet" data-history="apps">السجل</button><button type="button" class="outline" id="add-app">تطبيق جديد</button></div>
+        <p class="note">تظهر في متجر اللانشر بهذا الترتيب. يصلح أي رابط ينزّل التطبيق، حتى لو كان صفحة تنزيل وليس ملفًا.</p>
+        <div id="app-list" class="list"></div>
+        <input id="picture" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <input id="file" type="file" accept=".apk,application/vnd.android.package-archive" hidden>
+      </main>
+
+      <main id="contact" class="page" hidden>
+        <div class="head"><h2>وسائل التواصل</h2><button type="button" class="quiet" data-history="contact">السجل</button><button type="button" class="outline" id="add-contact">وسيلة جديدة</button></div>
+        <p class="note">تظهر في صفحة «تواصل معنا» بهذا الترتيب، على الأجهزة التي عليها النسخة 1.0.1 أو أحدث. لا يرى هذا القسم إلا مالك اللوحة.</p>
+        <p id="contact-note" class="unlinked" hidden>كل شيء مخفي، فزر «تواصل معنا» لا يظهر على التلفاز.</p>
+        <div id="contact-list" class="list"></div>
+      </main>
+
+      <main id="versions" class="page" hidden>
+        <section class="get-app">
+          <p><b>تطبيق Electro-Sat</b><small>آخر نسخة رسمية، لأندرويد والتلفاز</small></p>
+          <div class="row"><a class="button" href="https://electro-sat.pages.dev/app" rel="noopener noreferrer">تنزيل التطبيق</a><button type="button" class="copy-app">نسخ الرابط</button></div>
+        </section>
+        <div class="head"><h2>نسخ اللانشر</h2><button type="button" class="outline" id="reload-versions">تحديث القائمة</button></div>
+        <p class="note">الأجهزة تعرض التحديث إلى النسخة الرسمية فقط. النسخ التجريبية لا يراها الزبائن حتى تجعلها رسمية.</p>
+        <p id="version-status" class="status" role="status"></p>
+        <div id="version-list" class="list"></div>
+      </main>
+
+      <main id="users" class="page" hidden>
+        <p id="unlinked" class="unlinked" hidden><span>اربط GitHub مرة واحدة ربطًا دائمًا، دون رمز ودون تجديد.</span> <button type="button" class="outline" id="make-link">ربط دائم</button></p>
+        <div class="head"><h2>المستخدمون</h2></div>
+        <p id="user-status" class="status" role="status"></p>
+        <section id="new-login" class="new-login" hidden>
+          <b>بيانات الدخول</b>
+          <pre id="login-text"></pre>
+          <small>تظهر مرة واحدة فقط. انسخها وأرسلها لصاحبها الآن.</small>
+          <div class="row"><button type="button" class="primary" id="copy-login">نسخ</button><button type="button" id="hide-login">إخفاء</button></div>
+        </section>
+        <div id="user-list" class="list"></div>
+        <form id="add-user">
+          <h2>مستخدم جديد</h2>
+          <label>اسم المستخدم<input id="add-name" type="text" dir="auto" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="3" maxlength="40" required></label>
+          <label>كلمة السر<input id="add-pass" type="text" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" required><small>12 حرفًا على الأقل.</small></label>
+          <button type="button" class="outline" id="suggest">اقترح كلمة سر قوية</button>
+          <fieldset id="add-rights"><legend>يستطيع تعديل</legend></fieldset>
+          <button type="submit" class="primary">إضافة المستخدم</button>
+        </form>
+        <section class="activity"><h2>آخر النشاطات</h2><ul id="log"></ul></section>
+      </main>
+
+      <main id="account" class="page" hidden>
+        <section class="get-app">
+          <p><b>تطبيق Electro-Sat</b><small>آخر نسخة رسمية، لأندرويد والتلفاز</small></p>
+          <div class="row"><a class="button" href="https://electro-sat.pages.dev/app" rel="noopener noreferrer">تنزيل التطبيق</a><button type="button" class="copy-app">نسخ الرابط</button></div>
+        </section>
+        <p id="no-rights" class="note" hidden>لم يمنحك صاحب اللوحة صلاحية أي قسم بعد.</p>
+        <form id="account-form">
+          <h2>كلمة سر <span id="who" dir="auto"></span></h2>
+          <label>كلمة السر الحالية<input id="old-pass" type="password" dir="ltr" autocomplete="current-password" required></label>
+          <label>كلمة السر الجديدة<input id="new-pass" type="password" dir="ltr" autocomplete="new-password" required><small>12 حرفًا على الأقل.</small></label>
+          <label>أعد كلمة السر الجديدة<input id="new-again" type="password" dir="ltr" autocomplete="new-password" required></label>
+          <button type="submit" class="primary">تغيير كلمة السر</button>
+          <p id="account-status" class="status" role="status"></p>
+        </form>
+      </main>
+    </div>
+
+    <footer class="publish" id="footer" hidden>
+      <p id="status" class="status" role="status"></p>
+      <button type="button" class="quiet" id="discard">تراجع</button>
+      <button type="button" class="primary" id="publish">نشر</button>
+    </footer>
+  </div>
+
+  <dialog id="history" aria-labelledby="history-title">
+    <div class="head"><h2 id="history-title">السجل</h2><button type="button" class="quiet" id="history-close">إغلاق</button></div>
+    <p class="note">اختر نشرًا سابقًا لتضعه أمامك. لا يصل إلى الأجهزة حتى تضغط «نشر».</p>
+    <p id="history-status" class="status" role="status"></p>
+    <div id="history-list"></div>
+  </dialog>
+
+  <dialog id="transfer" aria-labelledby="transfer-title">
+    <div class="head"><h2 id="transfer-title">نقل ملكية اللوحة</h2><button type="button" class="quiet" id="transfer-close">إغلاق</button></div>
+    <p id="transfer-text" class="note">المالك الجديد وحده يدير المستخدمين بعد ذلك. لا تستطيع التراجع بنفسك: هو من يعيدها إليك.</p>
+    <form id="transfer-form">
+      <label>المالك الجديد<select id="transfer-to" required></select></label>
+      <fieldset><legend>وأنت بعد النقل</legend>
+        <label class="option"><input type="radio" name="after" value="stay" checked><span>أبقى مستخدمًا بصلاحيات الشريط والمتجر والنسخ</span></label>
+        <label class="option"><input type="radio" name="after" value="leave"><span>أغادر اللوحة ويُحذف حسابي</span></label>
+      </fieldset>
+      <label>كلمة سرك للتأكيد<input id="transfer-pass" type="password" dir="ltr" autocomplete="current-password" required></label>
+      <button type="submit" class="primary">نقل الملكية</button>
+    </form>
+    <p id="transfer-status" class="status" role="status"></p>
+  </dialog>
+</body>
+</html>
