@@ -20,6 +20,13 @@
       "version": "",
       "description": "",
       "iconUrl": ""
+    },
+    {
+      "name": "TizenTube",
+      "apkUrl": "https://github.com/reisxd/TizenTubeCobalt/releases/latest",
+      "version": "",
+      "description": "",
+      "iconUrl": ""
     }
   ]
 }
