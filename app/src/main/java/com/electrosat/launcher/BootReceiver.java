@@ -1,5 +1,6 @@
 package com.electrosat.launcher;
 
+import android.app.ActivityManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -9,7 +10,7 @@ import android.os.Looper;
 import android.provider.Settings;
 
 /**
- * Some boxes open their own launcher when they start, whatever the default is. When Electro-Sat is the
+ * A second way in, beside EarlyHome: some boxes open their own launcher when they start, whatever the default is. When Electro-Sat is the
  * default it then opens itself, and looks twice more in case the box's launcher came after it.
  */
 public final class BootReceiver extends BroadcastReceiver {
@@ -39,19 +40,21 @@ public final class BootReceiver extends BroadcastReceiver {
             }
             // The Home button may have brought it up meanwhile, so being on the screen proves nothing.
             if (tried) Language.prefs(context).edit().putBoolean(MISSED, !opened).apply();
+            else if (ElectroSatActivity.hasStartedLocked()) Language.prefs(context).edit().remove(MISSED).apply();
             result.finish();
         }, LOOKS_MS[step]);
     }
 
     private static void open(Context context) {
         try {
-            context.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                    .setClass(context, ElectroSatActivity.class).putExtra(FROM_BOOT, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            context.startActivity(EarlyHome.home().setClass(context, EarlyHome.activity(context)).putExtra(FROM_BOOT, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (RuntimeException ignored) { } // The permission below is then asked for.
     }
 
     /** Since version 10 Android may stop an app from opening itself, unless it is allowed to show over others. */
     static boolean needsPermission(Context context) {
+        // Boxes with little memory do not have this permission at all.
+        if (context.getSystemService(ActivityManager.class).isLowRamDevice()) return false;
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Language.prefs(context).getBoolean(MISSED, false)
                 && !Settings.canDrawOverlays(context) && ElectroSatActivity.isDefaultHome(context);
     }

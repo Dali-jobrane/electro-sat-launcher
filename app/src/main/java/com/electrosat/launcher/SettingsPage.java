@@ -63,7 +63,8 @@ final class SettingsPage extends Page {
         language.setText(Language.name(host, Language.code(host)));
         AppInfo app = host.library().tvApp();
         tv.setText(app == null ? host.getString(R.string.not_chosen) : app.name);
-        boolean unfinished = BootReceiver.needsPermission(host);
+        EarlyHome early = EarlyHome.of(host);
+        boolean unfinished = host.isDefaultHome() && (early.isReady() || early.isBlocked() || BootReceiver.needsPermission(host));
         home.setText(unfinished ? R.string.boot_finish : host.isDefaultHome() ? R.string.default_yes : R.string.default_no);
         home.setTextColor(host.isDefaultHome() && !unfinished ? Ui.CREAM : Ui.SIGNAL);
         Storage.Space space = Storage.space();

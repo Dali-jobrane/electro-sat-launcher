@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.os.UserManager;
 
 import java.util.Locale;
 
@@ -14,6 +15,12 @@ final class Language {
 
     private Language() { }
 
+    /** In the first moments after a start nothing that was saved can be read yet. */
+    static boolean isStorageReady(Context context) {
+        UserManager user = context.getSystemService(UserManager.class);
+        return user == null || user.isUserUnlocked();
+    }
+
     static SharedPreferences prefs(Context context) { return context.getSharedPreferences("electro_sat", Context.MODE_PRIVATE); }
 
     static String code(Context context) { return prefs(context).getString(PREF, ""); }
@@ -21,7 +28,7 @@ final class Language {
     static void choose(Context context, String code) { prefs(context).edit().putString(PREF, code).apply(); }
 
     static Context wrap(Context base) {
-        String code = code(base);
+        String code = isStorageReady(base) ? code(base) : "";
         if (code.isEmpty()) {
             Locale.setDefault(Resources.getSystem().getConfiguration().getLocales().get(0));
             return base;

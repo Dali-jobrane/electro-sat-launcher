@@ -141,4 +141,8 @@
     <string name="boot_yes">Autoriser</string>
     <string name="boot_how">Choisissez Electro-Sat, activez, puis revenez</string>
     <string name="boot_finish">OK pour terminer</string>
+    <string name="early_title">Ouvrir Electro-Sat au démarrage</string>
+    <string name="early_text">Cet appareil ouvre d’abord son ancien écran. Une étape suffit : appuyez sur Continuer, puis choisissez Electro-Sat et « Toujours » (Always).</string>
+    <string name="early_yes">Continuer</string>
+    <string name="early_blocked">Cet appareil ouvre d’abord son ancien écran. Pour corriger cela, supprimez d’abord l’autre lanceur : %1$s</string>
 </resources>

@@ -144,4 +144,8 @@
     <string name="boot_yes">السماح</string>
     <string name="boot_how">اختر Electro-Sat وفعّل الإذن ثم ارجع</string>
     <string name="boot_finish">اضغط OK لإكمال التفعيل</string>
+    <string name="early_title">ليفتح إلكتروسات عند التشغيل</string>
+    <string name="early_text">هذا الجهاز يفتح شاشته القديمة أولًا. خطوة واحدة تصلح ذلك: اضغط «متابعة»، ثم اختر Electro-Sat واضغط «دائمًا» (Always).</string>
+    <string name="early_yes">متابعة</string>
+    <string name="early_blocked">هذا الجهاز يفتح شاشته القديمة أولًا. لإصلاح ذلك، احذف أولًا اللانشر الآخر: %1$s</string>
 </resources>

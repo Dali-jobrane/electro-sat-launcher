@@ -12,28 +12,35 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.BidiFormatter;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /** The launcher. It owns the parts and decides which one the remote is talking to. */
-public final class ElectroSatActivity extends Activity {
+public class ElectroSatActivity extends Activity {
     private static final String REPO = "Dali-jobrane/electro-sat-launcher";
     private static final int ASK_HOME = 1;
     private static final String HOME_ASKED = "home_asked";
     private static final String HOME_BLOCKED = "home_blocked";
     private static final String BOOT_ASKED = "boot_asked";
+    private static final String EARLY_ASKED = "early_asked";
     /** Set while the screen is rebuilt in another language, to come back to the same place. */
     private static boolean returnToSettings;
     /** What the start of the box has to know: whether the launcher is showing, and whether someone has touched it. */
     private static boolean onScreen;
     private static boolean used;
+    private static boolean startedLocked;
 
     private AppLibrary library;
     private Home home;
@@ -47,11 +54,21 @@ public final class ElectroSatActivity extends Activity {
     private int releasedKey = -1;
     private long askedAt;
     private boolean resumed;
+    /** The box has just started and its storage is still locked: only the logo is shown. */
+    private boolean waiting;
+    private final Handler starting = new Handler(Looper.getMainLooper());
 
     @Override protected void attachBaseContext(Context base) { super.attachBaseContext(Language.wrap(base)); }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        waiting = !Language.isStorageReady(this);
+        if (waiting) {
+            startedLocked = true;
+            showLogo();
+            starting.post(this::waitForStorage);
+            return;
+        }
         if (getIntent().getBooleanExtra(BootReceiver.FROM_BOOT, false)) BootReceiver.opened = true;
         Ui.prepare(this);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
@@ -79,8 +96,35 @@ public final class ElectroSatActivity extends Activity {
         }
     }
 
+    private void showLogo() {
+        Ui.prepare(this);
+        hideBars();
+        FrameLayout screen = new FrameLayout(this);
+        screen.setBackgroundColor(Ui.NIGHT);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.logo);
+        screen.addView(logo, new FrameLayout.LayoutParams(Ui.u(280), Ui.u(96), Gravity.CENTER));
+        setContentView(screen);
+    }
+
+    private void waitForStorage() {
+        if (isFinishing() || isDestroyed()) return;
+        if (!Language.isStorageReady(this)) {
+            starting.postDelayed(this::waitForStorage, 200L);
+        } else if (isDefaultHome()) {
+            recreate();
+        } else {
+            // Chosen only because the real home screen could not start yet.
+            start(EarlyHome.home().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            finish();
+        }
+    }
+
+    static boolean hasStartedLocked() { return startedLocked; }
+
     @Override protected void onStart() {
         super.onStart();
+        if (waiting) return;
         device.start();
         library.reload();
     }
@@ -89,6 +133,7 @@ public final class ElectroSatActivity extends Activity {
         super.onResume();
         resumed = true;
         onScreen = true;
+        if (waiting) return;
         hideBars();
         announcements.onResume();
         contacts.onResume();
@@ -96,6 +141,10 @@ public final class ElectroSatActivity extends Activity {
         updater.onResume();
         for (Layer layer : layers.all()) layer.onResume();
         onStoreChanged();
+        if (getIntent().getBooleanExtra(EarlyHome.CHOOSE, false)) {
+            chooseHome();
+            return;
+        }
         checkDefaultHome();
         tellAboutUpdate();
     }
@@ -103,6 +152,7 @@ public final class ElectroSatActivity extends Activity {
     @Override protected void onPause() {
         resumed = false;
         onScreen = false;
+        if (waiting) { super.onPause(); return; }
         for (Layer layer : layers.all()) layer.onPause();
         home.stopMoving();
         announcements.onPause();
@@ -114,15 +164,18 @@ public final class ElectroSatActivity extends Activity {
     }
 
     @Override protected void onStop() {
-        device.stop();
+        if (!waiting) device.stop();
         super.onStop();
     }
 
     @Override protected void onDestroy() {
-        store.close();
-        announcements.close();
-        contacts.close();
-        library.close();
+        starting.removeCallbacksAndMessages(null);
+        if (!waiting) {
+            store.close();
+            announcements.close();
+            contacts.close();
+            library.close();
+        }
         super.onDestroy();
     }
 
@@ -142,7 +195,7 @@ public final class ElectroSatActivity extends Activity {
             BootReceiver.opened = true;
             return;
         }
-        if (!intent.hasCategory(Intent.CATEGORY_HOME)) return;
+        if (waiting || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
         layers.closeAll();
         home.focusTv();
     }
@@ -180,6 +233,7 @@ public final class ElectroSatActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
+        if (waiting) return;
         if (back()) return;
         if (isDefaultHome()) home.focusTv(); else super.onBackPressed();
     }
@@ -261,12 +315,44 @@ public final class ElectroSatActivity extends Activity {
         SharedPreferences prefs = Language.prefs(this);
         boolean wanted = !isDefaultHome() && !prefs.getBoolean(HOME_BLOCKED, false);
         home.showBecomeHome(wanted);
+        if (layers.isHome() && EarlyHome.isOn(this) && EarlyHome.of(this).isSpoiled()) {
+            EarlyHome.change(this);
+            return;
+        }
+        if (!wanted && layers.isHome() && !prefs.getBoolean(EARLY_ASKED, false)) {
+            EarlyHome early = EarlyHome.of(this);
+            if (early.isReady() || early.isBlocked()) {
+                prefs.edit().putBoolean(EARLY_ASKED, true).apply();
+                offerEarlyHome(early);
+                return;
+            }
+        }
         if (!wanted && layers.isHome() && BootReceiver.needsPermission(this) && !prefs.getBoolean(BOOT_ASKED, false)) askAboutBoot(prefs);
         if (!wanted || !layers.isHome() || prefs.getBoolean(HOME_ASKED, false)) return;
         prefs.edit().putBoolean(HOME_ASKED, true).apply();
         layers.open(new Sheet(this, getString(R.string.home_ask_title), null).explain(getString(R.string.home_ask_text))
                 .add(R.drawable.ic_home, getString(R.string.home_ask_yes), true, this::becomeHome)
                 .add(R.drawable.ic_later, getString(R.string.home_ask_later), false, () -> { }));
+    }
+
+    /** For boxes that show their own launcher first after every start. */
+    private void offerEarlyHome(EarlyHome early) {
+        if (early.isReady()) {
+            layers.open(new Sheet(this, getString(R.string.early_title), null).explain(getString(R.string.early_text))
+                    .add(R.drawable.ic_home, getString(R.string.early_yes), true, () -> EarlyHome.change(this))
+                    .add(R.drawable.ic_later, getString(R.string.home_ask_later), false, () -> { }));
+        } else {
+            layers.open(new Sheet(this, getString(R.string.early_title), null).explain(getString(R.string.early_blocked, plain(early.blocker)))
+                    .add(R.drawable.ic_disk, getString(R.string.storage), true, this::openStorage)
+                    .add(R.drawable.ic_later, getString(R.string.home_ask_later), false, () -> { }));
+        }
+    }
+
+    /** The launcher has just been opened under its other name: the old one goes, and Android asks for the home screen. */
+    private void chooseHome() {
+        getIntent().removeExtra(EarlyHome.CHOOSE);
+        EarlyHome.leaveOther(this);
+        starting.postDelayed(this::becomeHome, 800L);
     }
 
     /** Only on boxes that were seen to open their own launcher first, and only once. The settings keep it afterwards. */
@@ -294,7 +380,14 @@ public final class ElectroSatActivity extends Activity {
 
     /** Android always leaves the last word to the person: in its own dialog since version 10, in the settings before. */
     void becomeHome() {
+        EarlyHome early = EarlyHome.of(this);
+        if (early.isReady() || early.isBlocked()) { offerEarlyHome(early); return; }
         if (BootReceiver.needsPermission(this)) { allowBoot(); return; }
+        // The dialog below answers for the whole app, and says nothing after a change of name.
+        if (!isDefaultHome() && EarlyHome.isOn(this) && EarlyHome.willAsk(this)) {
+            start(EarlyHome.home().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isDefaultHome()) {
             try {
                 Intent dialog = HomeDialog.intent(this);
@@ -321,7 +414,9 @@ public final class ElectroSatActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         // An answer faster than anyone can press means that the box showed nothing.
-        if (request == ASK_HOME && result != RESULT_OK && SystemClock.elapsedRealtime() - askedAt < 600L && !isDefaultHome()) openHomeSettings();
+        if (request == ASK_HOME && SystemClock.elapsedRealtime() - askedAt < 600L && !isDefaultHome()) {
+            if (EarlyHome.willAsk(this)) start(EarlyHome.home().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); else openHomeSettings();
+        }
     }
 
     private void openHomeSettings() {

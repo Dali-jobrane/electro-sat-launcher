@@ -141,4 +141,8 @@
     <string name="boot_yes">Allow</string>
     <string name="boot_how">Choose Electro-Sat, turn it on, then press Back</string>
     <string name="boot_finish">Press OK to finish</string>
+    <string name="early_title">Open Electro-Sat at start-up</string>
+    <string name="early_text">This device opens its old screen first. One step fixes it: press Continue, then choose Electro-Sat and “Always”.</string>
+    <string name="early_yes">Continue</string>
+    <string name="early_blocked">This device opens its old screen first. To fix it, first remove the other launcher: %1$s</string>
 </resources>
