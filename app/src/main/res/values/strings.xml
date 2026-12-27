@@ -136,4 +136,9 @@
         <item quantity="one">Update available for %2$s</item>
         <item quantity="other">%1$d updates: %2$s</item>
     </plurals>
+    <string name="boot_title">Did the old screen open first?</string>
+    <string name="boot_text">This device opens its own screen when it turns on. Allow Electro-Sat to display over other apps, and it will open by itself.</string>
+    <string name="boot_yes">Allow</string>
+    <string name="boot_how">Choose Electro-Sat, turn it on, then press Back</string>
+    <string name="boot_finish">Press OK to finish</string>
 </resources>

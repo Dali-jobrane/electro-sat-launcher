@@ -136,4 +136,9 @@
         <item quantity="many">%1$d mises à jour : %2$s</item>
         <item quantity="other">%1$d mises à jour : %2$s</item>
     </plurals>
+    <string name="boot_title">L’ancien écran s’est ouvert en premier ?</string>
+    <string name="boot_text">Cet appareil ouvre son propre écran au démarrage. Autorisez Electro-Sat à s’afficher par-dessus les autres apps pour qu’il s’ouvre tout seul.</string>
+    <string name="boot_yes">Autoriser</string>
+    <string name="boot_how">Choisissez Electro-Sat, activez, puis revenez</string>
+    <string name="boot_finish">OK pour terminer</string>
 </resources>

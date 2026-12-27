@@ -28,8 +28,12 @@ public final class ElectroSatActivity extends Activity {
     private static final int ASK_HOME = 1;
     private static final String HOME_ASKED = "home_asked";
     private static final String HOME_BLOCKED = "home_blocked";
+    private static final String BOOT_ASKED = "boot_asked";
     /** Set while the screen is rebuilt in another language, to come back to the same place. */
     private static boolean returnToSettings;
+    /** What the start of the box has to know: whether the launcher is showing, and whether someone has touched it. */
+    private static boolean onScreen;
+    private static boolean used;
 
     private AppLibrary library;
     private Home home;
@@ -48,6 +52,7 @@ public final class ElectroSatActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getIntent().getBooleanExtra(BootReceiver.FROM_BOOT, false)) BootReceiver.opened = true;
         Ui.prepare(this);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
@@ -83,6 +88,7 @@ public final class ElectroSatActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        onScreen = true;
         hideBars();
         announcements.onResume();
         contacts.onResume();
@@ -96,6 +102,7 @@ public final class ElectroSatActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        onScreen = false;
         for (Layer layer : layers.all()) layer.onPause();
         home.stopMoving();
         announcements.onPause();
@@ -119,9 +126,22 @@ public final class ElectroSatActivity extends Activity {
         super.onDestroy();
     }
 
+    static boolean isOnScreen() { return onScreen; }
+
+    static boolean isUsed() { return used; }
+
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        used = true;
+    }
+
     /** The Home button while the launcher is already open. */
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (intent.getBooleanExtra(BootReceiver.FROM_BOOT, false)) {
+            BootReceiver.opened = true;
+            return;
+        }
         if (!intent.hasCategory(Intent.CATEGORY_HOME)) return;
         layers.closeAll();
         home.focusTv();
@@ -241,6 +261,7 @@ public final class ElectroSatActivity extends Activity {
         SharedPreferences prefs = Language.prefs(this);
         boolean wanted = !isDefaultHome() && !prefs.getBoolean(HOME_BLOCKED, false);
         home.showBecomeHome(wanted);
+        if (!wanted && layers.isHome() && BootReceiver.needsPermission(this) && !prefs.getBoolean(BOOT_ASKED, false)) askAboutBoot(prefs);
         if (!wanted || !layers.isHome() || prefs.getBoolean(HOME_ASKED, false)) return;
         prefs.edit().putBoolean(HOME_ASKED, true).apply();
         layers.open(new Sheet(this, getString(R.string.home_ask_title), null).explain(getString(R.string.home_ask_text))
@@ -248,8 +269,32 @@ public final class ElectroSatActivity extends Activity {
                 .add(R.drawable.ic_later, getString(R.string.home_ask_later), false, () -> { }));
     }
 
+    /** Only on boxes that were seen to open their own launcher first, and only once. The settings keep it afterwards. */
+    private void askAboutBoot(SharedPreferences prefs) {
+        prefs.edit().putBoolean(BOOT_ASKED, true).apply();
+        layers.open(new Sheet(this, getString(R.string.boot_title), null).explain(getString(R.string.boot_text))
+                .add(R.drawable.ic_home, getString(R.string.boot_yes), true, this::allowBoot)
+                .add(R.drawable.ic_later, getString(R.string.home_ask_later), false, () -> { }));
+    }
+
+    private void allowBoot() {
+        Uri self = Uri.parse("package:" + getPackageName());
+        for (String action : new String[] {Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Settings.ACTION_APPLICATION_DETAILS_SETTINGS}) {
+            Intent intent = new Intent(action, self);
+            ResolveInfo screen = getPackageManager().resolveActivity(intent, 0);
+            if (screen == null || screen.activityInfo == null || screen.activityInfo.name.contains("Stub")) continue;
+            try {
+                startActivity(intent);
+                say(getString(R.string.boot_how));
+                return;
+            } catch (RuntimeException ignored) { }
+        }
+        say(getString(R.string.unavailable));
+    }
+
     /** Android always leaves the last word to the person: in its own dialog since version 10, in the settings before. */
     void becomeHome() {
+        if (BootReceiver.needsPermission(this)) { allowBoot(); return; }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isDefaultHome()) {
             try {
                 Intent dialog = HomeDialog.intent(this);
@@ -300,9 +345,11 @@ public final class ElectroSatActivity extends Activity {
         try { startActivity(intent); } catch (RuntimeException e) { say(getString(R.string.unavailable)); }
     }
 
-    boolean isDefaultHome() {
-        ResolveInfo info = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
-        return info != null && info.activityInfo != null && getPackageName().equals(info.activityInfo.packageName);
+    boolean isDefaultHome() { return isDefaultHome(this); }
+
+    static boolean isDefaultHome(Context context) {
+        ResolveInfo info = context.getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+        return info != null && info.activityInfo != null && context.getPackageName().equals(info.activityInfo.packageName);
     }
 
     /* ---------- shared with the parts ---------- */

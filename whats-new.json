@@ -1,4 +1,15 @@
 {
+  "1.0.6": {
+    "ar": [
+      "يفتح إلكتروسات وحده عند تشغيل الجهاز، حتى لو ظهرت الشاشة القديمة أولًا"
+    ],
+    "fr": [
+      "Electro-Sat s’ouvre tout seul au démarrage, même si l’ancien écran apparaît d’abord"
+    ],
+    "en": [
+      "Electro-Sat opens by itself at start-up, even if the old screen appears first"
+    ]
+  },
   "1.0.5": {
     "ar": [
       "رقم على المتجر عند وجود تحديث لتطبيقاتك",

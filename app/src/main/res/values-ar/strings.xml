@@ -139,4 +139,9 @@
         <item quantity="many">يوجد تحديث لـ %1$d تطبيقًا: %2$s</item>
         <item quantity="other">يوجد تحديث لـ %1$d تطبيق: %2$s</item>
     </plurals>
+    <string name="boot_title">هل ظهرت الشاشة القديمة أولًا؟</string>
+    <string name="boot_text">هذا الجهاز يفتح شاشته القديمة عند التشغيل. اسمح لإلكتروسات بالظهور فوق التطبيقات ليفتح وحده.</string>
+    <string name="boot_yes">السماح</string>
+    <string name="boot_how">اختر Electro-Sat وفعّل الإذن ثم ارجع</string>
+    <string name="boot_finish">اضغط OK لإكمال التفعيل</string>
 </resources>
