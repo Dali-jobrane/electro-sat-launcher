@@ -63,6 +63,8 @@ final class Storage {
         List<App> apps = new ArrayList<>();
         for (ApplicationInfo info : pm.getInstalledApplications(0)) {
             if ((info.flags & ApplicationInfo.FLAG_SYSTEM) != 0 || info.packageName.equals(context.getPackageName())) continue;
+            // Parts of Android that updated themselves have nothing to open, and nobody would know what they are.
+            if (pm.getLeanbackLaunchIntentForPackage(info.packageName) == null && pm.getLaunchIntentForPackage(info.packageName) == null) continue;
             try { apps.add(new App(info.packageName, info.loadLabel(pm).toString().replaceAll("\\s+", " ").trim(), info.loadIcon(pm), size(info))); }
             catch (RuntimeException ignored) { } // Removed while it was being read.
         }

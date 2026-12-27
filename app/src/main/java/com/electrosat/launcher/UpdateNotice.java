@@ -22,6 +22,7 @@ final class UpdateNotice extends Layer {
     private final boolean uninvited;
     private long openedAt;
     private LinearLayout news;
+    private List<String> shownNotes;
     private LinearLayout progress;
     private TextView percent;
     private View done;
@@ -67,18 +68,6 @@ final class UpdateNotice extends Layer {
         box.addView(head);
 
         news = section(box);
-        List<String> notes = updater.notes();
-        if (!notes.isEmpty()) news.addView(Ui.line(host, host.getString(R.string.notice_new), 16, Ui.CREAM, true));
-        for (String note : notes) {
-            LinearLayout line = new LinearLayout(host);
-            line.addView(Ui.text(host, "•", 15, Ui.SIGNAL, true), new LinearLayout.LayoutParams(Ui.u(18), -2));
-            TextView words = Ui.text(host, note, 15, Ui.SOFT, false);
-            words.setLineSpacing(0f, 1.15f);
-            line.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
-            line.setPadding(0, Ui.u(9), 0, 0);
-            news.addView(line);
-        }
-
         progress = section(box);
         percent = Ui.line(host, "", 16, Ui.CREAM, true);
         progress.addView(percent);
@@ -121,6 +110,24 @@ final class UpdateNotice extends Layer {
         return screen;
     }
 
+    /** They may arrive a moment after the version itself. */
+    private void showNotes() {
+        List<String> notes = host.updater().notes();
+        if (notes.equals(shownNotes)) return;
+        shownNotes = notes;
+        news.removeAllViews();
+        if (!notes.isEmpty()) news.addView(Ui.line(host, host.getString(R.string.notice_new), 16, Ui.CREAM, true));
+        for (String note : notes) {
+            LinearLayout line = new LinearLayout(host);
+            line.addView(Ui.text(host, "•", 15, Ui.SIGNAL, true), new LinearLayout.LayoutParams(Ui.u(18), -2));
+            TextView words = Ui.text(host, note, 15, Ui.SOFT, false);
+            words.setLineSpacing(0f, 1.15f);
+            line.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
+            line.setPadding(0, Ui.u(9), 0, 0);
+            news.addView(line);
+        }
+    }
+
     private LinearLayout section(LinearLayout box) {
         LinearLayout section = new LinearLayout(host);
         section.setOrientation(LinearLayout.VERTICAL);
@@ -155,6 +162,7 @@ final class UpdateNotice extends Layer {
         Updater updater = host.updater();
         Updater.Status status = updater.status();
         boolean loading = status == Updater.Status.DOWNLOADING;
+        showNotes();
         news.setVisibility(!loading && news.getChildCount() > 0 ? View.VISIBLE : View.GONE);
         progress.setVisibility(loading ? View.VISIBLE : View.GONE);
         failed.setVisibility(status == Updater.Status.FAILED ? View.VISIBLE : View.GONE);

@@ -340,6 +340,7 @@ public final class ElectroSatActivity extends Activity {
         home.render();
         for (Layer layer : layers.all()) layer.onAppsChanged();
         onStoreChanged();
+        tellAboutUpdate(); // it waits for the apps, so that the screen behind it is complete
     }
 
     /** Counts the store's updates again, after its list or the installed apps changed. */
@@ -364,6 +365,6 @@ public final class ElectroSatActivity extends Activity {
 
     /** The message about a new version of the launcher: over the home screen only, and once for each version. */
     private void tellAboutUpdate() {
-        if (resumed && layers.isHome() && !home.isMoving() && updater.tellOnce()) layers.open(new UpdateNotice(this, true));
+        if (resumed && library.isLoaded() && layers.isHome() && !home.isMoving() && updater.tellOnce()) layers.open(new UpdateNotice(this, true));
     }
 }
