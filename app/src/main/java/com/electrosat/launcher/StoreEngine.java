@@ -112,7 +112,6 @@ final class StoreEngine {
     void attach(Listener next) {
         listener = next;
         if (next != null) { fetch(); return; }
-        handler.removeCallbacks(fetch);
         installWhenReady = null;
         searching.clear();
         if (page != null) page.cancel();
@@ -122,10 +121,8 @@ final class StoreEngine {
 
     void onResume() {
         resumed = true;
-        if (listener != null) {
-            fetch();
-            listener.onProgress();
-        }
+        fetch();
+        if (listener != null) listener.onProgress();
     }
 
     void onPause() {
@@ -141,6 +138,18 @@ final class StoreEngine {
     }
 
     List<AppCatalog.Entry> entries() { return entries; }
+
+    /** Installed apps for which the dashboard has a newer version, in the store's order. */
+    List<AppCatalog.Entry> updates() {
+        List<AppCatalog.Entry> newer = new ArrayList<>();
+        for (AppCatalog.Entry entry : entries) {
+            if (info(entry).optLong("id", -1L) >= 0) state(entry); // an install that has just ended is noted first
+            JSONObject info = info(entry);
+            PackageInfo app = installed(entry, info);
+            if (app != null && hasUpdate(entry, info, app)) newer.add(entry);
+        }
+        return newer;
+    }
 
     boolean isLoaded() { return shownCatalog != null; }
 
@@ -197,7 +206,7 @@ final class StoreEngine {
 
     private void fetch() {
         handler.removeCallbacks(fetch);
-        if (listener == null || !resumed || network.isShutdown()) return;
+        if (!resumed || network.isShutdown()) return;
         network.execute(() -> {
             String body = null;
             List<AppCatalog.Entry> received = null;
@@ -216,8 +225,8 @@ final class StoreEngine {
                     shownCatalog = json;
                     prefs.edit().putString(PREF_CATALOG, json).apply();
                 }
-                if (listener == null) return;
-                if (changed || (lost && entries.isEmpty())) listener.onListChanged();
+                if (changed) host.onStoreChanged();
+                if (listener != null && (changed || (lost && entries.isEmpty()))) listener.onListChanged();
                 handler.removeCallbacks(fetch);
                 if (resumed) handler.postDelayed(fetch, LiveRepo.REFRESH_MS);
             });

@@ -7,24 +7,22 @@ import android.widget.TextView;
 
 /** The few things worth changing, each with its current value beside it. */
 final class SettingsPage extends Page {
-    private final boolean startAtUpdate;
     private TextView language;
     private TextView tv;
     private TextView home;
     private TextView update;
-    private View updateRow;
+    private TextView storage;
 
-    SettingsPage(ElectroSatActivity host, boolean startAtUpdate) {
+    SettingsPage(ElectroSatActivity host) {
         super(host, R.string.settings, R.string.settings_info);
-        this.startAtUpdate = startAtUpdate;
     }
 
     @Override void fill() {
         language = row(R.drawable.ic_language, host.getString(R.string.language), null, host::chooseLanguage);
         tv = row(R.drawable.ic_tv, host.getString(R.string.tv_app), null, host::pickTvApp);
         home = row(R.drawable.ic_home, host.getString(R.string.default_home), host.getString(R.string.default_info), host::becomeHome);
+        storage = row(R.drawable.ic_disk, host.getString(R.string.storage), host.getString(R.string.storage_hint), host::openStorage);
         update = row(R.drawable.ic_update, host.getString(R.string.updates), host.getString(R.string.version, host.updater().installedVersion()), host.updater()::act);
-        updateRow = body.getChildAt(body.getChildCount() - 1);
         refresh();
     }
 
@@ -67,6 +65,9 @@ final class SettingsPage extends Page {
         tv.setText(app == null ? host.getString(R.string.not_chosen) : app.name);
         home.setText(host.isDefaultHome() ? R.string.default_yes : R.string.default_no);
         home.setTextColor(host.isDefaultHome() ? Ui.CREAM : Ui.SIGNAL);
+        Storage.Space space = Storage.space();
+        storage.setText(host.getString(space.isLow() ? R.string.storage_only : R.string.storage_free, Storage.size(host, space.free)));
+        storage.setTextColor(space.isLow() ? Ui.ALERT : Ui.CREAM);
         Updater updater = host.updater();
         String text;
         switch (updater.status()) {
@@ -86,6 +87,4 @@ final class SettingsPage extends Page {
     @Override void onResume() { refresh(); }
 
     @Override void onAppsChanged() { refresh(); }
-
-    @Override void focus() { if (startAtUpdate) updateRow.requestFocus(); else super.focus(); }
 }

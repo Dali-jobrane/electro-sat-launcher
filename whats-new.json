@@ -1,0 +1,19 @@
+{
+  "1.0.5": {
+    "ar": [
+      "رقم على المتجر عند وجود تحديث لتطبيقاتك",
+      "صفحة لمعرفة المساحة وحذف التطبيقات",
+      "رسالة عند صدور نسخة جديدة من إلكتروسات"
+    ],
+    "fr": [
+      "Un numéro sur la boutique quand vos apps ont une mise à jour",
+      "Une page pour voir l’espace libre et supprimer des apps",
+      "Un message à chaque nouvelle version d’Electro-Sat"
+    ],
+    "en": [
+      "A number on the store when your apps have updates",
+      "A page to see free space and remove apps",
+      "A message for each new version of Electro-Sat"
+    ]
+  }
+}

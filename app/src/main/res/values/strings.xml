@@ -14,7 +14,7 @@
     <string name="store">App store</string>
     <string name="store_info">Apps chosen for you by Electro-Sat</string>
     <string name="settings">Settings</string>
-    <string name="settings_info">Language, TV app and updates</string>
+    <string name="settings_info">Language, TV app, space and updates</string>
     <string name="contact">Contact us</string>
     <string name="contact_info">Scan a code and reach Electro-Sat from your phone</string>
     <string name="contact_scan">Scan with your phone</string>
@@ -108,4 +108,32 @@
     <string name="code_offline">No internet connection</string>
     <string name="code_no_app">No app was found behind this code</string>
     <string name="code_failed">The app behind this code couldn’t be downloaded</string>
+    <string name="language_code">en</string>
+    <string name="comma">", "</string>
+    <string name="store_updates">Updates available</string>
+    <string name="store_news">New updates</string>
+    <string name="version_change">Version %1$s → %2$s</string>
+    <string name="notice_title">A new Electro-Sat update</string>
+    <string name="notice_new">New in this version</string>
+    <string name="notice_go">Update now</string>
+    <string name="notice_later">Later</string>
+    <string name="notice_again">Try again</string>
+    <string name="notice_background">Continue in the background</string>
+    <string name="notice_confirm">Then your TV asks once: choose “Update” or “Install”</string>
+    <string name="notice_failed">The download stopped. Check the internet and the free space.</string>
+    <string name="storage">Space and uninstalling</string>
+    <string name="storage_hint">Remove what you don’t use to free space</string>
+    <string name="storage_free">%1$s free</string>
+    <string name="storage_only">Only %1$s free</string>
+    <string name="storage_info">The apps installed on this TV, largest first</string>
+    <string name="storage_of">%1$s free of %2$s</string>
+    <string name="storage_low">Low on space. Remove an app you don’t use</string>
+    <string name="storage_empty">No installed apps to remove</string>
+    <string name="delete">Remove</string>
+    <string name="size_gb">%1$s GB</string>
+    <string name="size_mb">%1$s MB</string>
+    <plurals name="store_news_info">
+        <item quantity="one">Update available for %2$s</item>
+        <item quantity="other">%1$d updates: %2$s</item>
+    </plurals>
 </resources>

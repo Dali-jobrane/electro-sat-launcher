@@ -44,6 +44,9 @@ final class Home extends FrameLayout {
     private View tvSettings;
     private View updatePlace;
     private View contactPlace;
+    private LinearLayout storePlace;
+    private TextView storeCount;
+    private String storeNews;
     private View homePlace;
     private boolean updateShown;
     private boolean homeWanted;
@@ -211,7 +214,18 @@ final class Home extends FrameLayout {
         ((TextView) ((ViewGroup) homePlace).getChildAt(1)).setTextColor(Ui.ON_SIGNAL);
         homePlace.setVisibility(GONE);
         place(R.drawable.ic_apps, host.getString(R.string.all_apps), R.string.all_apps_info, host::openApps);
-        place(R.drawable.ic_store, host.getString(R.string.store), R.string.store_info, host::openStore);
+        storePlace = place(R.drawable.ic_store, host.getString(R.string.store), R.string.store_info, host::openStore);
+        storeCount = Ui.count(host, 0);
+        storeCount.setVisibility(GONE);
+        LinearLayout.LayoutParams countParams = new LinearLayout.LayoutParams(-2, Ui.u(22));
+        countParams.setMarginStart(Ui.u(7));
+        storePlace.addView(storeCount, countParams);
+        storePlace.setOnFocusChangeListener((v, focused) -> {
+            Ui.focus(v, focused, 20, 1.04f);
+            if (!focused) return;
+            focusedKey = null;
+            describeStore();
+        });
         place(R.drawable.ic_settings, host.getString(R.string.settings), R.string.settings_info, host::openSettings);
         contactPlace = place(R.drawable.ic_contact, host.getString(R.string.contact), R.string.contact_info, host::openContact);
     }
@@ -222,10 +236,24 @@ final class Home extends FrameLayout {
         contactPlace.setVisibility(shown ? VISIBLE : GONE);
     }
 
-    private View place(int icon, String label, int info, Runnable open) {
+    /** The number on the store's button, and the apps it stands for. */
+    void showStoreUpdates(int count, String news) {
+        boolean same = java.util.Objects.equals(storeNews, news);
+        storeNews = count == 0 ? null : news;
+        storeCount.setText(String.valueOf(count));
+        storeCount.setVisibility(count == 0 ? GONE : VISIBLE);
+        if (!same && storePlace.isFocused()) describeStore();
+    }
+
+    private void describeStore() {
+        describe(storeNews == null ? null : host.getString(R.string.store_news), host.getString(R.string.store),
+                storeNews == null ? host.getString(R.string.store_info) : storeNews, R.drawable.ic_store, 0xFF3A4B6B);
+    }
+
+    private LinearLayout place(int icon, String label, int info, Runnable open) {
         LinearLayout pill = new LinearLayout(host);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(Ui.u(14), 0, Ui.u(18), 0);
+        pill.setPadding(Ui.u(14), 0, Ui.u(15), 0);
         pill.setBackground(Ui.shape(0x1FFFFFFF, 20));
         pill.setFocusable(true);
         pill.setClickable(true);
@@ -243,7 +271,7 @@ final class Home extends FrameLayout {
         });
         pill.setOnClickListener(v -> open.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, Ui.u(40));
-        params.setMarginEnd(Ui.u(12));
+        params.setMarginEnd(Ui.u(8)); // five buttons and a number must fit in French
         places.addView(pill, params);
         return pill;
     }

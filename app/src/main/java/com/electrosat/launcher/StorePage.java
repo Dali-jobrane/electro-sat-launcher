@@ -3,7 +3,6 @@ package com.electrosat.launcher;
 import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.BidiFormatter;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -32,6 +31,7 @@ final class StorePage extends Page implements StoreEngine.Listener {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::onProgress;
     private final List<Card> cards = new ArrayList<>();
+    private List<AppCatalog.Entry> updates = new ArrayList<>();
 
     StorePage(ElectroSatActivity host, StoreEngine store) {
         super(host, R.string.store, R.string.store_info);
@@ -70,7 +70,10 @@ final class StorePage extends Page implements StoreEngine.Listener {
 
     @Override void onPause() { handler.removeCallbacks(poll); }
 
-    @Override void onAppsChanged() { onProgress(); }
+    @Override void onAppsChanged() { if (store.updates().equals(updates)) onProgress(); else fill(); }
+
+    /** The first app, and not the button beside the title. */
+    @Override void focus() { if (cards.isEmpty() || !cards.get(0).view.requestFocus()) super.focus(); }
 
     @Override void fill() {
         View focused = body.findFocus();
@@ -81,26 +84,15 @@ final class StorePage extends Page implements StoreEngine.Listener {
         if (entries.isEmpty()) {
             message(host.getString(store.isLoaded() ? R.string.store_empty : store.isUnreachable() ? R.string.store_offline : R.string.loading));
         } else {
-            LinearLayout row = null;
-            for (int i = 0; i < entries.size(); i++) {
-                if (i % 2 == 0) {
-                    row = new LinearLayout(host);
-                    row.setClipChildren(false);
-                    LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, Ui.u(84));
-                    rowParams.bottomMargin = Ui.u(14);
-                    body.addView(row, rowParams);
-                }
-                Card card = card(entries.get(i));
-                cards.add(card);
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
-                if (i % 2 == 1) params.setMarginStart(Ui.u(14));
-                row.addView(card.view, params);
+            updates = store.updates();
+            List<AppCatalog.Entry> others = new ArrayList<>(entries);
+            others.removeAll(updates);
+            if (!updates.isEmpty()) {
+                section(R.string.store_updates, updates.size());
+                rows(updates);
+                if (!others.isEmpty()) section(R.string.all_apps, 0);
             }
-            if (entries.size() % 2 == 1) {
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
-                params.setMarginStart(Ui.u(14));
-                row.addView(new View(host), params);
-            }
+            rows(others);
             onProgress();
         }
         if (focused != null) {
@@ -109,7 +101,45 @@ final class StorePage extends Page implements StoreEngine.Listener {
         }
     }
 
-    private Card card(AppCatalog.Entry entry) {
+    private void section(int title, int count) {
+        LinearLayout line = new LinearLayout(host);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(Ui.line(host, host.getString(title), 16, Ui.CREAM, true));
+        if (count > 0) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, Ui.u(22));
+            params.setMarginStart(Ui.u(10));
+            line.addView(Ui.count(host, count), params);
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, Ui.u(24));
+        params.topMargin = Ui.u(cards.isEmpty() ? 0 : 8);
+        params.bottomMargin = Ui.u(10);
+        body.addView(line, params);
+    }
+
+    private void rows(List<AppCatalog.Entry> entries) {
+        LinearLayout row = null;
+        for (int i = 0; i < entries.size(); i++) {
+            if (i % 2 == 0) {
+                row = new LinearLayout(host);
+                row.setClipChildren(false);
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, Ui.u(84));
+                rowParams.bottomMargin = Ui.u(14);
+                body.addView(row, rowParams);
+            }
+            Card card = card(entries.get(i), cards.size() < 2);
+            cards.add(card);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
+            if (i % 2 == 1) params.setMarginStart(Ui.u(14));
+            row.addView(card.view, params);
+        }
+        if (entries.size() % 2 == 1) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
+            params.setMarginStart(Ui.u(14));
+            row.addView(new View(host), params);
+        }
+    }
+
+    private Card card(AppCatalog.Entry entry, boolean top) {
         Card card = new Card();
         card.entry = entry;
         card.view = new FrameLayout(host);
@@ -118,7 +148,10 @@ final class StorePage extends Page implements StoreEngine.Listener {
         card.view.setClickable(true);
         card.view.setBackground(Ui.shape(Ui.SURFACE, 14));
         Ui.round(card.view, 14);
-        card.view.setOnFocusChangeListener((v, focused) -> Ui.focus(v, focused, 14, 1.025f));
+        card.view.setOnFocusChangeListener((v, focused) -> {
+            Ui.focus(v, focused, 14, 1.025f);
+            if (focused && top) scroll.post(() -> scroll.smoothScrollTo(0, 0)); // with the words above it
+        });
         card.view.setOnClickListener(v -> store.act(entry));
         card.view.setOnLongClickListener(v -> store.cancel(entry));
         // The card itself fills up while the app downloads.
@@ -173,7 +206,7 @@ final class StorePage extends Page implements StoreEngine.Listener {
     private boolean bind(Card card) {
         StoreEngine.State state = store.state(card.entry);
         AppCatalog.Entry entry = card.entry;
-        String version = entry.version.isEmpty() ? "" : host.getString(R.string.version, BidiFormatter.getInstance(Ui.rtl(host.root())).unicodeWrap(entry.version));
+        String version = entry.version.isEmpty() ? "" : host.getString(R.string.version, host.plain(entry.version));
         String about = entry.description.isEmpty() ? version : entry.description;
         String detail = about;
         int button = R.string.install;
@@ -185,7 +218,7 @@ final class StorePage extends Page implements StoreEngine.Listener {
                 break;
             case UPDATE:
                 button = R.string.update;
-                detail = version;
+                detail = host.getString(R.string.version_change, host.plain(state.installed.versionName), host.plain(entry.version));
                 break;
             case FINDING:
                 percent = "…";

@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
@@ -26,6 +27,7 @@ final class Ui {
     static final int SOFT = 0xFFAAB5C8;
     static final int SIGNAL = 0xFFFFBC0D;
     static final int ON_SIGNAL = 0xFF1C1500;
+    static final int ALERT = 0xFFFF9D92;
     static final int MARGIN = 48;
 
     private static float unit = 1f;
@@ -72,6 +74,17 @@ final class Ui {
         ImageView view = new ImageView(context);
         view.setImageResource(drawable);
         view.setColorFilter(color);
+        return view;
+    }
+
+    /** A small yellow number. */
+    static TextView count(Context context, int value) {
+        TextView view = line(context, String.valueOf(value), 13, ON_SIGNAL, true);
+        view.setGravity(Gravity.CENTER);
+        view.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        view.setMinWidth(u(22));
+        view.setPadding(u(6), 0, u(6), 0);
+        view.setBackground(shape(SIGNAL, 11));
         return view;
     }
 

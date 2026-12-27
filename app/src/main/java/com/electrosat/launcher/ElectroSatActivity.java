@@ -14,10 +14,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.BidiFormatter;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** The launcher. It owns the parts and decides which one the remote is talking to. */
@@ -40,6 +42,7 @@ public final class ElectroSatActivity extends Activity {
     private Toast message;
     private int releasedKey = -1;
     private long askedAt;
+    private boolean resumed;
 
     @Override protected void attachBaseContext(Context base) { super.attachBaseContext(Language.wrap(base)); }
 
@@ -52,7 +55,7 @@ public final class ElectroSatActivity extends Activity {
 
         LiveRepo repo = new LiveRepo(REPO);
         library = new AppLibrary(this, this::onAppsChanged);
-        updater = new Updater(this, REPO, this::onUpdateChanged);
+        updater = new Updater(this, REPO, repo, this::onUpdateChanged);
         store = new StoreEngine(this, repo);
         home = new Home(this, library);
         layers = new Layers(this, home, home::focusFirst);
@@ -64,6 +67,7 @@ public final class ElectroSatActivity extends Activity {
         home.render();
         home.focusTv();
         onUpdateChanged();
+        onStoreChanged();
         if (returnToSettings) {
             returnToSettings = false;
             openSettings();
@@ -78,16 +82,20 @@ public final class ElectroSatActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         hideBars();
         announcements.onResume();
         contacts.onResume();
         store.onResume();
         updater.onResume();
         for (Layer layer : layers.all()) layer.onResume();
+        onStoreChanged();
         checkDefaultHome();
+        tellAboutUpdate();
     }
 
     @Override protected void onPause() {
+        resumed = false;
         for (Layer layer : layers.all()) layer.onPause();
         home.stopMoving();
         announcements.onPause();
@@ -170,9 +178,11 @@ public final class ElectroSatActivity extends Activity {
 
     void openCode(StorePage from) { layers.open(new CodePage(this, store, from)); }
 
-    void openSettings() { layers.open(new SettingsPage(this, false)); }
+    void openSettings() { layers.open(new SettingsPage(this)); }
 
-    void openUpdate() { layers.open(new SettingsPage(this, true)); }
+    void openUpdate() { layers.open(new UpdateNotice(this, false)); }
+
+    void openStorage() { layers.open(new StoragePage(this)); }
 
     void openContact() { layers.open(new ContactPage(this)); }
 
@@ -286,7 +296,7 @@ public final class ElectroSatActivity extends Activity {
         say(getString(R.string.home_blocked));
     }
 
-    private void start(Intent intent) {
+    void start(Intent intent) {
         try { startActivity(intent); } catch (RuntimeException e) { say(getString(R.string.unavailable)); }
     }
 
@@ -316,6 +326,9 @@ public final class ElectroSatActivity extends Activity {
         if (intent == null) say(getString(R.string.cannot_open, name)); else start(intent);
     }
 
+    /** Keeps a name or a version readable inside a sentence of the other direction. */
+    String plain(String text) { return BidiFormatter.getInstance(Ui.rtl(layers)).unicodeWrap(text); }
+
     void say(String text) {
         if (message != null) message.cancel();
         message = Toast.makeText(this, text, Toast.LENGTH_LONG);
@@ -326,11 +339,31 @@ public final class ElectroSatActivity extends Activity {
         if (home == null || layers == null) return;
         home.render();
         for (Layer layer : layers.all()) layer.onAppsChanged();
+        onStoreChanged();
+    }
+
+    /** Counts the store's updates again, after its list or the installed apps changed. */
+    void onStoreChanged() {
+        if (home == null || layers == null) return;
+        List<AppCatalog.Entry> updates = store.updates();
+        List<String> names = new ArrayList<>();
+        for (AppCatalog.Entry entry : updates) if (names.size() < 3) names.add(plain(entry.name));
+        String listed = String.join(getString(R.string.comma), names) + (updates.size() > names.size() ? "…" : "");
+        home.showStoreUpdates(updates.size(), getResources().getQuantityString(R.plurals.store_news_info, updates.size(), updates.size(), listed));
     }
 
     private void onUpdateChanged() {
         if (home == null || layers == null) return;
         home.showUpdate(updater.available());
-        for (Layer layer : layers.all()) if (layer instanceof SettingsPage) ((SettingsPage) layer).refresh();
+        for (Layer layer : layers.all()) {
+            if (layer instanceof SettingsPage) ((SettingsPage) layer).refresh();
+            if (layer instanceof UpdateNotice) ((UpdateNotice) layer).refresh();
+        }
+        tellAboutUpdate();
+    }
+
+    /** The message about a new version of the launcher: over the home screen only, and once for each version. */
+    private void tellAboutUpdate() {
+        if (resumed && layers.isHome() && !home.isMoving() && updater.tellOnce()) layers.open(new UpdateNotice(this, true));
     }
 }

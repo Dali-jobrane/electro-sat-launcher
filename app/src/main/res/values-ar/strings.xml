@@ -13,7 +13,7 @@
     <string name="store">متجر التطبيقات</string>
     <string name="store_info">تطبيقات اختارتها لك إلكتروسات</string>
     <string name="settings">الإعدادات</string>
-    <string name="settings_info">اللغة وتطبيق التلفاز والتحديثات</string>
+    <string name="settings_info">اللغة وتطبيق التلفاز والمساحة والتحديثات</string>
     <string name="contact">تواصل معنا</string>
     <string name="contact_info">امسح الرمز وتواصل مع إلكتروسات من هاتفك</string>
     <string name="contact_scan">امسح الرمز بهاتفك</string>
@@ -107,4 +107,36 @@
     <string name="code_offline">لا يوجد اتصال بالإنترنت</string>
     <string name="code_no_app">لم أجد تطبيقًا وراء هذا الكود</string>
     <string name="code_failed">تعذر تنزيل التطبيق وراء هذا الكود</string>
+    <string name="language_code">ar</string>
+    <string name="comma">"، "</string>
+    <string name="store_updates">تحديثات متاحة</string>
+    <string name="store_news">تحديثات جديدة</string>
+    <string name="version_change">الإصدار %1$s ← %2$s</string>
+    <string name="notice_title">يوجد تحديث جديد لإلكتروسات</string>
+    <string name="notice_new">الجديد في هذا الإصدار</string>
+    <string name="notice_go">حدّث الآن</string>
+    <string name="notice_later">لاحقًا</string>
+    <string name="notice_again">أعد المحاولة</string>
+    <string name="notice_background">أكمل في الخلفية</string>
+    <string name="notice_confirm">بعد التنزيل يسألك التلفاز سؤالًا واحدًا، اختر «تحديث» أو «تثبيت»</string>
+    <string name="notice_failed">توقف التنزيل. تحقق من الإنترنت والمساحة.</string>
+    <string name="storage">المساحة وحذف التطبيقات</string>
+    <string name="storage_hint">احذف ما لا تستعمله لتوفير المساحة</string>
+    <string name="storage_free">بقي %1$s</string>
+    <string name="storage_only">بقي %1$s فقط</string>
+    <string name="storage_info">التطبيقات المثبّتة على هذا التلفاز، الأكبر أولًا</string>
+    <string name="storage_of">بقي %1$s من %2$s</string>
+    <string name="storage_low">المساحة قليلة، احذف تطبيقًا لا تستعمله</string>
+    <string name="storage_empty">لا توجد تطبيقات مثبّتة يمكن حذفها</string>
+    <string name="delete">حذف</string>
+    <string name="size_gb">%1$s غيغا</string>
+    <string name="size_mb">%1$s ميغا</string>
+    <plurals name="store_news_info">
+        <item quantity="zero">%2$s</item>
+        <item quantity="one">يوجد تحديث لتطبيق %2$s</item>
+        <item quantity="two">يوجد تحديث لتطبيقين: %2$s</item>
+        <item quantity="few">يوجد تحديث لـ %1$d تطبيقات: %2$s</item>
+        <item quantity="many">يوجد تحديث لـ %1$d تطبيقًا: %2$s</item>
+        <item quantity="other">يوجد تحديث لـ %1$d تطبيق: %2$s</item>
+    </plurals>
 </resources>

@@ -13,7 +13,9 @@ Build with `gradlew.bat assembleRelease`. The APK is written to `app/build/outpu
 - `StoreEngine`, `LinkResolver` and `PageDownload` take an app from a link to installed. `LiveRepo` reads the dashboard's files within seconds.
 - `CodePage`, opened from the store, installs an app from a code of the Downloader app. `DownloaderCode` reads the code's destination from the public information page of the AFTVnews URL Shortener; if that page changes, only this class needs work. Nothing from a code is installed before the app's name and site have been shown.
 - While another launcher is the default, the home screen offers **Set as home screen**, and asks once in a side panel. `becomeHome` uses Android's own dialog on Android 10 and later and the settings before that; a TV that has neither is told so once and the button goes away.
-- `Updater` looks for a new release twice a day and shows it on the home screen. It installs only when asked.
+- `Updater` looks for a new release twice a day. `UpdateNotice` announces it once over the home screen; afterwards a button stays there. It installs only when asked. What is new comes from `whats-new.json` on `main`: up to four short lines per version in `ar`, `fr` and `en`, written before the version is made official.
+- `StoreEngine.updates()` counts the store apps with a newer version on the dashboard; the number is on the store's button and those apps come first in the store.
+- `StoragePage`, opened from the settings, shows the free space (`Storage`) and the apps that did not come with the system. Android asks before it removes one. Sizes are of the app's own files, without its data.
 - All words are in `res/values`, `res/values-ar` and `res/values-fr`. Add each new one to all three.
 - `ContactPage` shows the contacts from `contact.json`, each with a QR code that `QrCode` draws. `LiveFile` follows that file and `announcements.json`.
 

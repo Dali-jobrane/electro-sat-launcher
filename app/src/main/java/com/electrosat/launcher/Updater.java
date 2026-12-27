@@ -10,9 +10,15 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Keeps the launcher itself up to date. It looks by itself twice a day, but only installs when asked. */
 final class Updater {
@@ -20,12 +26,16 @@ final class Updater {
 
     private static final String PREF_ID = "update_download_id";
     private static final String PREF_VERSION = "update_version";
+    private static final String PREF_NOTES = "update_notes_json";
+    private static final String PREF_TOLD = "update_told";
     private static final String PREF_CHECKED = "update_checked_at";
     private static final long QUIET_MS = 12 * 60 * 60 * 1000L;
     private static final long POLL_MS = 600L;
+    private static final int MAX_NOTES = 4;
 
     private final ElectroSatActivity host;
     private final String repoUrl;
+    private final LiveRepo files;
     private final SharedPreferences prefs;
     private final DownloadManager downloads;
     private final Runnable onChange;
@@ -36,9 +46,10 @@ final class Updater {
     private int percent;
     private boolean installWhenReady;
 
-    Updater(ElectroSatActivity host, String repo, Runnable onChange) {
+    Updater(ElectroSatActivity host, String repo, LiveRepo files, Runnable onChange) {
         this.host = host;
         this.onChange = onChange;
+        this.files = files;
         repoUrl = "https://github.com/" + repo;
         prefs = Language.prefs(host);
         downloads = (DownloadManager) host.getSystemService(Context.DOWNLOAD_SERVICE);
@@ -57,6 +68,29 @@ final class Updater {
 
     /** A newer version, or null. */
     String available() { return available; }
+
+    /** What the newer version brings, in the launcher's language. Empty when nothing was written about it. */
+    List<String> notes() {
+        List<String> lines = new ArrayList<>();
+        try {
+            JSONObject languages = new JSONObject(prefs.getString(PREF_NOTES, "{}")).optJSONObject(String.valueOf(available));
+            if (languages == null) return lines;
+            JSONArray list = languages.optJSONArray(host.getString(R.string.language_code));
+            if (list == null) list = languages.optJSONArray("en");
+            for (int i = 0; list != null && i < list.length() && lines.size() < MAX_NOTES; i++) {
+                String line = list.optString(i, "").replaceAll("\\s+", " ").trim();
+                if (!line.isEmpty()) lines.add(line.length() > 90 ? line.substring(0, 90) + "…" : line);
+            }
+        } catch (JSONException ignored) { }
+        return lines;
+    }
+
+    /** True once for each version: the message about it comes by itself only one time. */
+    boolean tellOnce() {
+        if (available == null || status != Status.AVAILABLE || available.equals(prefs.getString(PREF_TOLD, null))) return false;
+        prefs.edit().putString(PREF_TOLD, available).apply();
+        return true;
+    }
 
     String installedVersion() {
         try { return host.getPackageManager().getPackageInfo(host.getPackageName(), 0).versionName; }
@@ -84,6 +118,12 @@ final class Updater {
             String found = null;
             try { found = latest(repoUrl); } catch (IOException | RuntimeException ignored) { }
             final String version = found;
+            String news = null;
+            if (version != null && Installer.compareVersions(version, installedVersion()) > 0) {
+                try { news = new JSONObject(files.read("whats-new.json")).toString(); }
+                catch (IOException | JSONException | RuntimeException ignored) { } // The message does without it.
+            }
+            final String notes = news;
             handler.post(() -> {
                 if (status == Status.DOWNLOADING || status == Status.READY) return;
                 if (version == null) {
@@ -93,7 +133,7 @@ final class Updater {
                 prefs.edit().putLong(PREF_CHECKED, System.currentTimeMillis()).apply();
                 if (Installer.compareVersions(version, installedVersion()) > 0) {
                     available = version;
-                    prefs.edit().putString(PREF_VERSION, version).apply();
+                    prefs.edit().putString(PREF_VERSION, version).putString(PREF_NOTES, notes).apply();
                     set(Status.AVAILABLE);
                 } else {
                     available = null;
@@ -176,7 +216,7 @@ final class Updater {
     private void forget() {
         long id = prefs.getLong(PREF_ID, -1L);
         if (id >= 0 && downloads != null) downloads.remove(id);
-        prefs.edit().remove(PREF_ID).remove(PREF_VERSION).apply();
+        prefs.edit().remove(PREF_ID).remove(PREF_VERSION).remove(PREF_NOTES).apply();
     }
 
     private void set(Status next) {

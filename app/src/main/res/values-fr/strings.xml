@@ -13,7 +13,7 @@
     <string name="store">Boutique d’apps</string>
     <string name="store_info">Des apps choisies pour vous par Electro-Sat</string>
     <string name="settings">Réglages</string>
-    <string name="settings_info">Langue, app TV et mises à jour</string>
+    <string name="settings_info">Langue, app TV, espace et mises à jour</string>
     <string name="contact">Nous contacter</string>
     <string name="contact_info">Scannez un code et joignez Electro-Sat depuis votre téléphone</string>
     <string name="contact_scan">Scannez avec votre téléphone</string>
@@ -107,4 +107,33 @@
     <string name="code_offline">Pas de connexion Internet</string>
     <string name="code_no_app">Aucune app trouvée derrière ce code</string>
     <string name="code_failed">L’app derrière ce code n’a pas pu être téléchargée</string>
+    <string name="language_code">fr</string>
+    <string name="comma">", "</string>
+    <string name="store_updates">Mises à jour disponibles</string>
+    <string name="store_news">Nouvelles mises à jour</string>
+    <string name="version_change">Version %1$s → %2$s</string>
+    <string name="notice_title">Nouvelle mise à jour d’Electro-Sat</string>
+    <string name="notice_new">Dans cette version</string>
+    <string name="notice_go">Mettre à jour</string>
+    <string name="notice_later">Plus tard</string>
+    <string name="notice_again">Réessayer</string>
+    <string name="notice_background">Continuer en arrière-plan</string>
+    <string name="notice_confirm">Ensuite, votre TV pose une question : choisissez « Mettre à jour » ou « Installer »</string>
+    <string name="notice_failed">Le téléchargement s’est arrêté. Vérifiez Internet et l’espace libre.</string>
+    <string name="storage">Espace et désinstallation</string>
+    <string name="storage_hint">Supprimez ce que vous n’utilisez pas pour libérer de l’espace</string>
+    <string name="storage_free">%1$s libres</string>
+    <string name="storage_only">Seulement %1$s libres</string>
+    <string name="storage_info">Les apps installées sur cette TV, les plus lourdes d’abord</string>
+    <string name="storage_of">%1$s libres sur %2$s</string>
+    <string name="storage_low">Espace faible. Supprimez une app inutilisée</string>
+    <string name="storage_empty">Aucune app installée à supprimer</string>
+    <string name="delete">Supprimer</string>
+    <string name="size_gb">%1$s Go</string>
+    <string name="size_mb">%1$s Mo</string>
+    <plurals name="store_news_info">
+        <item quantity="one">Mise à jour disponible : %2$s</item>
+        <item quantity="many">%1$d mises à jour : %2$s</item>
+        <item quantity="other">%1$d mises à jour : %2$s</item>
+    </plurals>
 </resources>
