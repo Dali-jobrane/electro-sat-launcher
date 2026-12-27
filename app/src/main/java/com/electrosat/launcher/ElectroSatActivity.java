@@ -352,7 +352,10 @@ public class ElectroSatActivity extends Activity {
     private void chooseHome() {
         getIntent().removeExtra(EarlyHome.CHOOSE);
         EarlyHome.leaveOther(this);
-        starting.postDelayed(this::becomeHome, 800L);
+        starting.postDelayed(() -> {
+            if (!isDefaultHome() && EarlyHome.willAsk(this)) start(EarlyHome.home().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            else if (!isDefaultHome()) becomeHome();
+        }, 800L);
     }
 
     /** Only on boxes that were seen to open their own launcher first, and only once. The settings keep it afterwards. */
